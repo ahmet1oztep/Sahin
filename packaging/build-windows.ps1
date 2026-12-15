@@ -17,7 +17,7 @@ foreach ($item in @(@{Folder='01-Market-Yerel-Sunucusu';Kind='local';Exe='SahinM
  New-Item (Join-Path $dest 'apps') -ItemType Directory -Force | Out-Null
  Copy-Item (Join-Path $root 'apps/runtime') (Join-Path $dest 'apps/runtime') -Recurse
  New-Item (Join-Path $dest 'apps/preview') -ItemType Directory -Force | Out-Null
- foreach ($module in @('preview-controls.mjs','designs.mjs')) { Copy-Item (Join-Path $root ('apps/preview/'+$module)) (Join-Path $dest 'apps/preview') }
+ foreach ($module in @('preview-controls.mjs','designs.mjs','customer-view.mjs','role-surface.mjs','warehouse-model.mjs','domain.mjs')) { Copy-Item (Join-Path $root ('apps/preview/'+$module)) (Join-Path $dest 'apps/preview') }
  Set-Content (Join-Path $dest 'runtime-kind.txt') $item.Kind -Encoding ascii
  $exe=Join-Path $dest $item.Exe
  & $csc /nologo /target:exe /platform:x64 "/out:$exe" (Join-Path $root 'packaging/Launcher.cs')

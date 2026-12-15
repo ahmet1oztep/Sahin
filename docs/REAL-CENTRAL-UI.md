@@ -1,0 +1,2 @@
+# Real central storefront
+Existing central /customer uses real publicOffers and active store IDs, fails closed if no fresh verified snapshot; no example prices or developer controls. Curated product images served only from configured productImagesDir and active catalog paths, safe raster filename and realpath containment; real photographs and catalog mapping still need provisioning. Preview Worker remains unchanged. No physical POS, real credentials, or actual inventory data used.

@@ -1,3 +1,7 @@
+import { renderCustomer } from "../preview/customer-view.mjs";
+import { htmlReply } from "./local-app.mjs";
+import { realpathSync,statSync,readFileSync } from "node:fs";
+import { resolve,relative,extname,isAbsolute } from "node:path";
 import { body,reply,serverFor,handleError } from "./http.mjs";
 import { acceptStockSnapshot } from "../../packages/storage/central-snapshot-service.mjs";
 import { publicOffers } from "../../packages/storage/public-offers.mjs";
@@ -6,6 +10,22 @@ export function centralServer(db,config){
   try{
    const u=new URL(req.url,"http://localhost"),at=new Date().toISOString();
    if(req.method==="GET"&&u.pathname==="/health")return reply(res,200,{service:"sahin-central",apiVersion:1});
+   if(req.method==="GET"&&u.pathname==="/customer"){
+    const stores=db.prepare("SELECT id FROM central_stores WHERE active=1 ORDER BY id").all().map(s=>s.id);
+    const storeId=u.searchParams.get("store")??(stores.length===1?stores[0]:"");
+    const live=stores.includes(storeId)?publicOffers(db,{storeId,at}):{storeId:"",available:false,offers:[]};
+    const html=renderCustomer({lang:u.searchParams.get("lang")==="de"?"de":"tr",q:(u.searchParams.get("q")??"").slice(0,100),live,stores});
+    return htmlReply(res,200,html,{"Content-Security-Policy":"default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"});
+   }
+   if(req.method==="GET"&&/^\/images\/products\/[A-Za-z0-9_-]{1,100}\.(png|jpg|jpeg|webp)$/.test(u.pathname)){
+    if(!config.productImagesDir||!db.prepare("SELECT id FROM central_products WHERE image_path=? AND active=1").get(u.pathname))return reply(res,404,{error:"NOT_FOUND"});
+    try{
+     const root=realpathSync(config.productImagesDir),file=realpathSync(resolve(root,u.pathname.split("/").at(-1))),rel=relative(root,file),stat=statSync(file);
+     if(!rel||rel.startsWith("..")||isAbsolute(rel)||!stat.isFile()||stat.size>5*1024*1024)return reply(res,404,{error:"NOT_FOUND"});
+     const types={".png":"image/png",".jpg":"image/jpeg",".jpeg":"image/jpeg",".webp":"image/webp"};
+     res.writeHead(200,{"Content-Type":types[extname(u.pathname)],"Cache-Control":"no-store","X-Content-Type-Options":"nosniff"});return res.end(readFileSync(file));
+    }catch{return reply(res,404,{error:"NOT_FOUND"});}
+   }
    if(req.method==="GET"&&u.pathname==="/api/v1/offers")return reply(res,200,publicOffers(db,{storeId:u.searchParams.get("store")??"",at}));
    if(req.method==="POST"&&u.pathname==="/api/v1/stock"){
     const storeId=req.headers["x-sahin-store"],signature=req.headers["x-sahin-signature"];

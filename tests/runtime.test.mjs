@@ -43,3 +43,10 @@ test("real local UI uses scoped SQLite and staff credentials; mutations enforce 
   assert.equal((await fetch(a+"/app",{...form,headers:{...form.headers,origin:"https://evil.test"}})).status,403);
  }finally{await close(local);db.close();}
 });
+
+test("central live customer page fails closed, never renders demo prices or developer controls",async()=>{
+ const db=new DatabaseSync(":memory:");loadCentralSchema(db);
+ db.exec("INSERT INTO central_stores(id,timezone) VALUES('s','Europe/Berlin');");
+ const server=centralServer(db,{});
+ try{const a=await listen(server);const r=await fetch(a+"/customer?store=s");assert.equal(r.status,200);const html=await r.text();assert.match(html,/Güncel veri gelene kadar teklif gösterilmiyor/);assert.doesNotMatch(html,/class="offer-card"|class="fan-item"|src="\/preview-ui.js"|Fiyatlar örnektir|Berlin<\/b>/);assert.match(html,/store=s/);assert.equal((await fetch(a+"/images/products/unknown.jpg")).status,404);}finally{await close(server);db.close();}
+});
