@@ -162,3 +162,22 @@ test("email channel is opt-in and requires verification; provider adapter uses a
   assert.equal(await sendEmail(c,{to:row.email,subject:"test",text:"test",id:"stable-test"},async(url,opts)=>{assert.equal(url,"https://api.resend.com/emails");assert.equal(opts.headers["Idempotency-Key"],"stable-test");return {ok:true,json:async()=>({id:"accepted"})};}),true);
  }finally{db.close();}
 });
+
+test("native XLSX transfer archives the exact authenticated snapshot and preserves barcode text",async()=>{
+ const {stockWorkbook}=await import("../packages/integration/stock-xlsx.mjs"),{acceptWorkbook,workbookEvidence,sendWorkbook}=await import("../apps/runtime/stock-workbook.mjs"),{signSnapshot}=await import("../packages/integration/snapshot-signature.mjs"),{inflateRawSync}=await import("node:zlib");
+ const {mkdtempSync,readFileSync,rmSync}=await import("node:fs"),{tmpdir}=await import("node:os"),{join}=await import("node:path");
+ const db=new DatabaseSync(":memory:"),root=mkdtempSync(join(tmpdir(),"sahin-xlsx-"));loadCentralSchema(db);
+ try{
+  db.exec("INSERT INTO central_stores(id,timezone) VALUES('s','Europe/Berlin')");
+  const s={storeId:"s",businessDate:"2026-12-15",capturedAt:"2026-12-15T10:00:00Z",revision:1,rows:[{lotId:"l",gtin:"04006381333931",nameTr:"=1+1",physical:12}]};
+  const bytes=stockWorkbook(s),key=Buffer.alloc(32,3);assert.equal(bytes.readUInt32LE(0),0x04034b50);
+  let p=0,files={};while(bytes.readUInt32LE(p)===0x04034b50){const size=bytes.readUInt32LE(p+18),n=bytes.readUInt16LE(p+26),name=bytes.subarray(p+30,p+30+n).toString(),start=p+30+n;files[name]=inflateRawSync(bytes.subarray(start,start+size)).toString();p=start+size;}
+  assert.match(files["xl/worksheets/sheet1.xml"],/04006381333931/);assert.match(files["xl/worksheets/sheet1.xml"],/t="inlineStr"><is><t xml:space="preserve">=1\+1/);assert.doesNotMatch(files["xl/worksheets/sheet1.xml"],/<f>/);
+  db.prepare("INSERT INTO central_snapshots VALUES(?,?,?,?,?,?)").run("s",1,s.capturedAt,s.capturedAt,"hash",JSON.stringify(s));
+  const req={storeId:"s",revision:1,bytes,key,dir:root,signature:signSnapshot(workbookEvidence("s",1,bytes),key)};
+  assert.throws(()=>acceptWorkbook(db,{...req,signature:"0".repeat(64)}),/INVALID_SIGNATURE/);
+  const invalid=Buffer.from("not a workbook");assert.throws(()=>acceptWorkbook(db,{...req,bytes:invalid,signature:signSnapshot(workbookEvidence("s",1,invalid),key)}),/WORKBOOK_MISMATCH/);
+  const ack=await sendWorkbook("https://example.test/api/v1/stock",{...req,fetchImpl:async(url,o)=>{assert.equal(url.pathname,"/api/v1/stock.xlsx");return {ok:true,json:async()=>acceptWorkbook(db,{...req,bytes:o.body,signature:o.headers["x-sahin-signature"]})};}});
+  assert.equal(ack.archived,true);assert.deepEqual(readFileSync(join(root,"s","2026-12-15.xlsx")),bytes);
+ }finally{db.close();rmSync(root,{recursive:true,force:true});}
+});

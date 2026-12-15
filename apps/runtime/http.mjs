@@ -7,10 +7,11 @@ export function equalSecret(a,b){
  if(typeof a!=="string"||typeof b!=="string"||b.length<32)return false;
  const x=Buffer.from(a),y=Buffer.from(b);return x.length===y.length&&timingSafeEqual(x,y);
 }
-export async function body(req,max=8*1024*1024){
+export async function binaryBody(req,max=8*1024*1024){
  let n=0;const parts=[];for await(const part of req){n+=part.length;if(n>max)throw Error("BODY_TOO_LARGE");parts.push(part);}
- return Buffer.concat(parts).toString("utf8");
+ return Buffer.concat(parts);
 }
+export async function body(req,max=8*1024*1024){return (await binaryBody(req,max)).toString("utf8");}
 export function reply(res,status,value){
  res.writeHead(status,{"content-type":"application/json; charset=utf-8","cache-control":"no-store","x-content-type-options":"nosniff"});res.end(JSON.stringify(value));
 }

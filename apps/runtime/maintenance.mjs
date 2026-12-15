@@ -1,3 +1,5 @@
+import { saveCentralProduct,linkInternalProduct } from "../../packages/storage/central-catalog.mjs";
+import { statSync } from "node:fs";
 // Offline administrator maintenance. No remote administration or credential disclosure in logs.
 import { existsSync,mkdirSync,readFileSync,writeFileSync,renameSync,rmSync,copyFileSync,readdirSync } from "node:fs";
 import { resolve,join } from "node:path";
@@ -86,7 +88,7 @@ export async function maintenanceWizard(kind,dir,config){
  if(!process.stdin.isTTY)throw Error("INTERACTIVE_MAINTENANCE_REQUIRED");
  const rl=createInterface({input:process.stdin,output:process.stdout}),ask=async q=>(await rl.question(q+": ")).trim();
  try{
-  console.log("SAHIN | Bakım / Wartung\n1 Kurulum denetimi / Prüfung\n2 Yedekten geri yükle / Wiederherstellen\n3 Personel / Personal\n4 Merkez e-posta / E-Mail konfigurieren");
+  console.log("SAHIN | Bakım / Wartung\n1 Kurulum denetimi / Prüfung\n2 Yedekten geri yükle / Wiederherstellen\n3 Personel / Personal\n4 Merkez e-posta / E-Mail konfigurieren\n5 Merkez ürün fotoğrafı / Produktfoto");
   const action=await ask("Seçim / Auswahl");
   if(action==="2"){
    const backups=readdirSync(config.backupDir??join(dir,"backups")).filter(x=>x.startsWith(kind+"-")&&x.endsWith(".sqlite"));console.log(backups.join("\n"));
@@ -101,6 +103,14 @@ export async function maintenanceWizard(kind,dir,config){
   }
   const db=openDatabase(join(dir,kind+".sqlite"),kind);
   try{
+   if(action==="5"&&kind==="central"){
+    const productId=await ask("Merkezi ürün kodu"),gtin=await ask("GTIN (barkodsuz ise boş bırak)"),filename=await ask("Ürün fotoğrafı dosya adı (.png/.jpg/.jpeg/.webp; boş = fotoğraf yok)");
+    if(filename){if(!/^[A-Za-z0-9_-]{1,100}\.(png|jpg|jpeg|webp)$/.test(filename)||!config.productImagesDir)throw Error("INVALID_IMAGE_PATH");const file=join(config.productImagesDir,filename);if(!statSync(file).isFile()||statSync(file).size>5*1024*1024)throw Error("INVALID_IMAGE_FILE");}
+    if(!["EVET","JA"].includes((await ask("Kaydı onayla (EVET/JA)")).toUpperCase()))throw Error("CANCELLED");
+    saveCentralProduct(db,{id:productId,gtin:gtin||null,imagePath:filename?"/images/products/"+filename:null});
+    if(!gtin){const storeId=await ask("Şube kodu"),localProductId=await ask("Yerel ürün kodu"),internalCode=await ask("Dahili barkod");linkInternalProduct(db,{storeId,localProductId,internalCode,centralProductId:productId});}
+    console.log("CATALOG_OK");return;
+   }
    if(action==="1"){console.log(JSON.stringify(inspectInstall(db,kind,config),null,2));return;}
    if(action==="3"&&kind==="local"){
     const ownerId=await ask("Owner ID"),ownerToken=await ask("Owner token (private console)"),operation=await ask("add / rotate / disable / enable"),actorId=await ask("Personel ID"),role=operation==="add"?await ask("manager / warehouse / cashier / auditor"):null;

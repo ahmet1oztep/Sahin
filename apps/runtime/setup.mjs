@@ -68,7 +68,7 @@ export function provision(kind,dir,plan){
  if(!stores.length||new Set(stores.map(s=>s.id)).size!==stores.length)throw Error("INVALID_STORES");
  mkdirSync(dirname(dir),{recursive:true});const stage=mkdtempSync(join(dirname(dir),".sahin-setup-"));let db;
  try{
-  db=openDatabase(join(stage,kind+".sqlite"),kind);const config={...net,backupDir:join(dir,"backups")},credentials=[];
+  db=openDatabase(join(stage,kind+".sqlite"),kind);const config={...net,backupDir:join(dir,"backups"),spreadsheetDir:join(dir,"stock-excel")},credentials=[];
   if(kind==="central"){
    config.storeKeyFiles={};config.productImagesDir=join(dir,"product-images");mkdirSync(join(stage,"product-images"));
    transaction(db,()=>{for(const s of stores){db.prepare("INSERT INTO central_stores(id,timezone) VALUES(?,?)").run(s.id,s.timezone);const filename="stock-"+s.id+".key";write(join(stage,filename),secret()+"\n");config.storeKeyFiles[s.id]=join(dir,filename);}});

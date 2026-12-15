@@ -1,3 +1,5 @@
+import { stockWorkbook } from "../../packages/integration/stock-xlsx.mjs";
+import { archiveWorkbook,sendWorkbook } from "./stock-workbook.mjs";
 import { readFileSync } from "node:fs";
 import { localApp } from "./local-app.mjs";
 // Authenticated role-specific API. No browser-supplied actor, store or trusted clock.
@@ -58,7 +60,15 @@ export function startTransferLoop(db,config){
  if(!config.transfer?.endpoint)return ()=>{};
  const c=config.transfer,key=c.keyFile?readFileSync(c.keyFile,"utf8").trim():process.env[c.keyEnv??"SAHIN_STOCK_KEY"];
  if(!key||Buffer.byteLength(key)<32)throw Error("SIGNING_KEY_REQUIRED");
- const send=createStockHttpSender(c.endpoint);let busy=false;
+ const sendJson=createStockHttpSender(c.endpoint);let busy=false,lastHour="";
+ const send=async payload=>{
+  const ack=await sendJson(payload),s=JSON.parse(payload.json),hour=s.businessDate+"/"+s.capturedAt.slice(0,13);
+  if(config.spreadsheetDir&&hour!==lastHour){
+   const bytes=stockWorkbook(s);archiveWorkbook(config.spreadsheetDir,s,bytes);
+   await sendWorkbook(c.endpoint,{storeId:s.storeId,revision:s.revision,bytes,key});lastHour=hour;
+  }
+  return ack;
+ };
  const tick=async()=>{if(busy)return;busy=true;try{
   const r={actorId:c.actorId,storeId:config.storeId,at:new Date().toISOString()};
   queueStockTransfer(db,r);await deliverLatestStock(db,r,{key,send});

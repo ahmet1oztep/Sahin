@@ -1,9 +1,10 @@
+import { acceptWorkbook,mime } from "./stock-workbook.mjs";
 import { emailSettings,initEmail,subscriptionRoute } from "./email-channel.mjs";
 import { renderCustomer } from "../preview/customer-view.mjs";
 import { htmlReply } from "./local-app.mjs";
 import { realpathSync,statSync,readFileSync } from "node:fs";
 import { resolve,relative,extname,isAbsolute } from "node:path";
-import { body,reply,serverFor,handleError } from "./http.mjs";
+import { binaryBody,body,reply,serverFor,handleError } from "./http.mjs";
 import { acceptStockSnapshot } from "../../packages/storage/central-snapshot-service.mjs";
 import { publicOffers } from "../../packages/storage/public-offers.mjs";
 export function centralServer(db,config){
@@ -30,12 +31,13 @@ export function centralServer(db,config){
     }catch{return reply(res,404,{error:"NOT_FOUND"});}
    }
    if(req.method==="GET"&&u.pathname==="/api/v1/offers")return reply(res,200,publicOffers(db,{storeId:u.searchParams.get("store")??"",at}));
-   if(req.method==="POST"&&u.pathname==="/api/v1/stock"){
+   if(req.method==="POST"&&["/api/v1/stock","/api/v1/stock.xlsx"].includes(u.pathname)){
     const storeId=req.headers["x-sahin-store"],signature=req.headers["x-sahin-signature"];
     const env=typeof storeId==="string"&&Object.hasOwn(config.storeKeyEnvs??{},storeId)?config.storeKeyEnvs[storeId]:null;
     const keyPath=typeof storeId==="string"&&Object.hasOwn(config.storeKeyFiles??{},storeId)?config.storeKeyFiles[storeId]:null;
     const key=keyPath?readFileSync(keyPath,"utf8").trim():env?process.env[env]:null;
     if(!key)return reply(res,401,{error:"UNAUTHORIZED"});
+    if(u.pathname.endsWith(".xlsx")){if(!config.spreadsheetDir||req.headers["content-type"]!==mime)return reply(res,415,{error:"WORKBOOK_NOT_CONFIGURED"});return reply(res,200,acceptWorkbook(db,{storeId,revision:Number(req.headers["x-sahin-revision"]),bytes:await binaryBody(req,16*1024*1024),signature,key,dir:config.spreadsheetDir}));}
     return reply(res,200,acceptStockSnapshot(db,{json:await body(req),signature},{storeId,key,receivedAt:at}));
    }
    return reply(res,404,{error:"NOT_FOUND"});

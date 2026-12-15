@@ -23,6 +23,7 @@ if(!existsSync(configPath)&&process.argv.includes("--demo")){
 }
 const unlock=lockRuntime(dir);
 const config=JSON.parse(readFileSync(configPath,"utf8"));
+if(!process.argv.includes("--demo"))config.spreadsheetDir??=resolve(dir,"stock-excel");
 if(process.argv.includes("--maintenance")){try{await maintenanceWizard(kind,dir,config);}finally{unlock();}process.exit(0);}
 if(config.recoveryPending)throw Error("RECOVERY_PENDING");
 const db=openDatabase(resolve(dir,kind+".sqlite"),kind);
