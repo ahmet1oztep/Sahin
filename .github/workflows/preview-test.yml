@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [develop]
-    paths: ['apps/preview/**', 'tests/**', '.github/workflows/preview-test.yml', 'packages/storage/**', 'packages/integration/**']
+    paths: ['apps/preview/**', 'tests/**', '.github/workflows/preview-test.yml', 'packages/storage/**', 'packages/integration/**', 'packages/domain/**']
 permissions:
   contents: read
 jobs:
