@@ -4,7 +4,7 @@ import { join, relative, resolve } from "node:path";
 import { execFileSync } from "node:child_process";
 const walk=dir=>readdirSync(dir,{withFileTypes:true}).flatMap(e=>e.isDirectory()?walk(join(dir,e.name)):[join(dir,e.name)]);
 for(const dir of ["packages","apps","tests","scripts"]){
-  for(const path of walk(dir).filter(p=>p.endsWith(".mjs"))){
+  for(const path of walk(dir).filter(p=>/\.(mjs|cjs|js)$/.test(p))){
     execFileSync(process.execPath,["--check",path],{stdio:"inherit"});
     const source=readFileSync(path,"utf8");
     for(const m of source.matchAll(/(?:from\s+|import\s*)["'](\.[^"']+)["']/g)){

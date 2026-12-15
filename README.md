@@ -18,3 +18,6 @@ Do not use real credentials or customer records in source, fixtures or logs.
 
 ## Status
 Working local/central implementation and automated tests; production acceptance requires the retailer's actual finalized POS document contract, physical batch handling, network/TLS, verified email sender and Windows service tests. No payment or fiscal receipt engine is included.
+
+## Windows pilot delivery
+Extract the complete folder archive and launch `SahinKurulum.exe` as administrator. Read `00-ONCE-OKU.md` and `SURUM-BILGISI.txt` in the generated archive. Three separate payloads remain folder-based. This is a development/pilot build, not a certified production release. See the on-site acceptance checklist before opening customer access.

@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [develop]
-    paths: ['apps/runtime/**','packaging/**','delivery/**','.github/workflows/windows-package.yml']
+    paths: ['apps/**','packages/**','assets/**','tests/**','scripts/**','docs/**','packaging/**','delivery/**','README.md','.github/workflows/windows-package.yml']
 permissions:
   contents: read
 jobs:
@@ -15,7 +15,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: node --test tests/runtime.test.mjs
+      - run: node scripts/check-architecture.mjs
+      - run: node --test tests/runtime.test.mjs tests/update-check.test.mjs tests/commercial-evidence.test.mjs tests/desktop.test.mjs tests/setup-plan.test.mjs tests/release-safety.test.mjs
       - shell: pwsh
         run: ./packaging/build-windows.ps1
       - uses: actions/upload-artifact@v4

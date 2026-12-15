@@ -12,6 +12,12 @@ import { centralServer } from "./central-server.mjs";
 const kind=process.argv[2],dir=resolve(process.argv[3]??"data");
 if(!["local","central"].includes(kind))throw Error("INVALID_RUNTIME_KIND");
 const configPath=resolve(dir,"config.json");
+const databasePath=resolve(dir,kind+".sqlite");
+const demo=process.argv.includes("--demo");
+const existingConfig=existsSync(configPath);
+// A configured installation must never silently create an empty replacement ledger.
+if(existingConfig&&!existsSync(databasePath)&&!process.argv.includes("--maintenance"))throw Error("DATABASE_MISSING");
+if(!existingConfig&&demo&&existsSync(dir))throw Error("DEMO_DIRECTORY_EXISTS");
 if(!existsSync(configPath)&&!process.argv.includes("--demo")){
  if(process.argv.includes("--check")||process.argv.includes("--service-child"))throw Error("SETUP_REQUIRED");
  await setupWizard(kind,dir);
@@ -23,12 +29,13 @@ if(!existsSync(configPath)&&process.argv.includes("--demo")){
 }
 const unlock=lockRuntime(dir);
 const config=JSON.parse(readFileSync(configPath,"utf8"));
+if(demo&&(kind==="local"?config.storeId!=="demo":!Object.hasOwn(config.storeKeyEnvs??{},"demo")))throw Error("DEMO_REQUIRES_DEMO_CONFIGURATION");
 if(!process.argv.includes("--demo"))config.spreadsheetDir??=resolve(dir,"stock-excel");
 if(process.argv.includes("--maintenance")){try{await maintenanceWizard(kind,dir,config);}finally{unlock();}process.exit(0);}
 const recovery=process.argv.includes("--recovery");
 if(config.recoveryPending&&!recovery)throw Error("RECOVERY_PENDING: use --recovery then --maintenance option 6");
 if(recovery&&!config.recoveryPending)throw Error("RECOVERY_NOT_PENDING");
-const db=openDatabase(resolve(dir,kind+".sqlite"),kind);
+const db=openDatabase(databasePath,kind);
 if(process.argv.includes("--demo")&&kind==="local"&&config.storeId==="demo"&&!db.prepare("SELECT id FROM stores WHERE id='demo'").get()){
  db.exec(`BEGIN;INSERT INTO stores(id,name) VALUES('demo','Demo Markt');INSERT INTO staff(id,role) VALUES('manager','manager'),('warehouse','warehouse'),('cashier','cashier');INSERT INTO staff_stores VALUES('manager','demo'),('warehouse','demo'),('cashier','demo');INSERT INTO pos_sources VALUES('demo','demo-pos','shelf_only',1);COMMIT;`);
 }

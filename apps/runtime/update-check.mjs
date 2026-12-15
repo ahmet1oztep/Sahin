@@ -2,9 +2,9 @@
 import { DatabaseSync } from "node:sqlite";
 import { readFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
-const [kind, dir, expected] = process.argv.slice(2);
+const [kind, dir, expected, evidenceVersion="1"] = process.argv.slice(2);
 try {
-  if (!["local","central"].includes(kind) || expected !== "2") throw Error("UPDATE_SCHEMA_UNSUPPORTED");
+  if (!["local","central"].includes(kind) || expected !== "2" || !["0","1"].includes(evidenceVersion)) throw Error("UPDATE_SCHEMA_UNSUPPORTED");
   if (existsSync(join(dir,"runtime.lock"))) throw Error("RUNTIME_LOCK_REVIEW");
   const config = JSON.parse(readFileSync(join(dir,"config.json"),"utf8"));
   if (config.recoveryPending) throw Error("RECOVERY_PENDING");
@@ -13,6 +13,8 @@ try {
   const db = new DatabaseSync(path,{readOnly:true});
   try {
     if (db.prepare("PRAGMA user_version").get().user_version !== Number(expected)) throw Error("UPDATE_SCHEMA_MISMATCH");
+    // The candidate may have the same SQLite schema but an older JSON document contract.
+    if(kind==="local"&&evidenceVersion==="0"&&db.prepare("SELECT 1 FROM pos_events e, json_each(e.payload_json, '$.lines') l WHERE json_type(l.value, '$.grossLineCents') IS NOT NULL OR json_type(l.value, '$.discountLineCents') IS NOT NULL LIMIT 1").get())throw Error("POS_EVIDENCE_DOWNGRADE_BLOCKED");
     if (db.prepare("PRAGMA quick_check").get().quick_check !== "ok" || db.prepare("PRAGMA foreign_key_check").all().length)
       throw Error("DATABASE_CHECK_FAILED");
   } finally { db.close(); }

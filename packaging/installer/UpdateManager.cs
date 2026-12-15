@@ -49,10 +49,10 @@ internal static class UpdateManager {
             return true;
         }
     }
-    private static void Check(string code,string data,string role) {
+    private static void Check(string code,string data,string role,int evidenceVersion=1) {
         if(role=="client")return;
         var info=new ProcessStartInfo(Path.Combine(code,"runtime","node.exe"),
-            Provisioning.Quote(Path.Combine(code,"apps","runtime","update-check.mjs"))+" "+role+" "+Provisioning.Quote(data)+" 2");
+            Provisioning.Quote(Path.Combine(code,"apps","runtime","update-check.mjs"))+" "+role+" "+Provisioning.Quote(data)+" 2 "+evidenceVersion);
         info.UseShellExecute=false;info.CreateNoWindow=true;info.RedirectStandardOutput=true;info.RedirectStandardError=true;
         using(var p=Process.Start(info)) {
             var output=p.StandardOutput.ReadToEndAsync();var error=p.StandardError.ReadToEndAsync();
@@ -70,6 +70,8 @@ internal static class UpdateManager {
         RequireStopped(target,role);
         InstallFiles.ValidateTree(target);
         var previous=CodeSwap.Previous(target);
+        string trustedChecker=Path.Combine(package,InstallFiles.Source(role));
+        PayloadManifest.Read(trustedChecker,role,true);
         string incoming=target+".next-"+Guid.NewGuid().ToString("N");
         string older=target+".saved-"+Guid.NewGuid().ToString("N");
         if(role!="client"&&!Directory.Exists(Path.Combine(target,"data")))throw new IOException("DATA_DIRECTORY_MISSING");
@@ -77,13 +79,15 @@ internal static class UpdateManager {
             if(!InstallFiles.OwnedInstall(previous,role)||Directory.Exists(Path.Combine(previous,"data")))
                 throw new IOException("ROLLBACK_NOT_AVAILABLE");
             // Previous versions must carry a manifest; older unmanaged packages are refused.
-            PayloadManifest.Read(previous,role,true,true);
+            var candidate=PayloadManifest.Read(previous,role,true,true);
+            Check(trustedChecker,Path.Combine(target,"data"),role,candidate.posEvidence);
             Check(previous,Path.Combine(target,"data"),role);
             CodeSwap.Swap(target,previous,older,delegate{Check(target,Path.Combine(target,"data"),role);});
             return "ROLLBACK_OK";
         }
         string source=Path.Combine(package,InstallFiles.Source(role));
-        PayloadManifest.Read(source,role,true);
+        var incomingManifest=PayloadManifest.Read(source,role,true);
+        Check(trustedChecker,Path.Combine(target,"data"),role,incomingManifest.posEvidence);
         InstallFiles.Install(source,incoming,role);
         PayloadManifest.Read(incoming,role,true,true);
         // Retain the exact effective service account ACL of the existing root.

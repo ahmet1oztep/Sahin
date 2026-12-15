@@ -62,16 +62,18 @@ foreach ($component in @(@{Folder='01-Market-Yerel-Sunucusu';Role='local';Schema
   $relative=$file.FullName.Substring($folder.Length+1).Replace('\','/')
   $hashes[$relative]=(Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
  }
- @{role=$component.Role;schema=$component.Schema;revision=$revision;files=$hashes} | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $folder 'sahin-payload.json') -Encoding UTF8
+ @{role=$component.Role;schema=$component.Schema;posEvidence=$(if($component.Role -eq 'local'){1}else{0});revision=$revision;files=$hashes} | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $folder 'sahin-payload.json') -Encoding UTF8
 }
 # Separate visual installer; it installs the existing folder payloads, not a self-extracting EXE.
 $installer = Join-Path $out 'SahinKurulum.exe'
 $sources = @(Get-ChildItem (Join-Path $root 'packaging/installer') -Filter '*.cs' | ForEach-Object FullName)
-& $csc /nologo /target:winexe /platform:x64 /codepage:65001 /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Web.Extensions.dll /win32icon:"$(Join-Path $root 'assets/brand/sahin.ico')" "/out:$installer" $sources
+& $csc /nologo /target:winexe /platform:x64 /codepage:65001 /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Web.Extensions.dll /reference:System.ServiceProcess.dll /win32icon:"$(Join-Path $root 'assets/brand/sahin.ico')" "/out:$installer" $sources
 if ($LASTEXITCODE -ne 0) { throw 'Installer compilation failed' }
 $p = Start-Process -FilePath $installer -ArgumentList '--check-package' -PassThru -Wait
 if ($p.ExitCode -ne 0) { throw 'Installer package safety check failed' }
 Write-Host 'SAHIN_INSTALLER_CHECK_OK'
 New-Item (Join-Path $out '10-Gelistirici-Kaynak-Kodlari') -ItemType Directory -Force | Out-Null
 foreach ($name in @('packages','apps','assets','tests','scripts','docs','packaging','delivery','README.md')) { Copy-Item (Join-Path $root $name) (Join-Path $out '10-Gelistirici-Kaynak-Kodlari') -Recurse -Force }
+# A human-readable, immutable build identity at the delivery root.
+@("SAHIN MARKET — Windows x64", "Revision: $revision", "Channel: develop / pilot", "Node: $(& $node --version)", "Three independent folder payloads; run SahinKurulum.exe", "Publisher signing and retailer acceptance are not included.") | Set-Content (Join-Path $out 'SURUM-BILGISI.txt') -Encoding UTF8
 Compress-Archive -Path $out -DestinationPath (Join-Path $root 'dist/SAHIN-MARKET-Windows-x64.zip') -Force
