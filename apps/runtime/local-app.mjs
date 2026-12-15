@@ -1,0 +1,128 @@
+// Real local browser workspaces. No synthetic data or browser-supplied identity.
+import { randomUUID } from "node:crypto";
+import { equalSecret,body } from "./http.mjs";
+import { actorFromDb,businessDay,readSnapshot } from "../../packages/storage/db-helpers.mjs";
+import { can,requirePermission } from "../../packages/domain/permissions.mjs";
+import { readStockModel } from "../../packages/storage/stock-read-model.mjs";
+import { campaignFromRow } from "../../packages/storage/campaign-stock.mjs";
+import { dailyTasks } from "../../packages/storage/task-service.mjs";
+import { recordCount,decideCount,countReviewQueue } from "../../packages/storage/count-service.mjs";
+import { warehouseOperation,warehouseStock } from "../../packages/storage/warehouse-service.mjs";
+import { holdOperation } from "../../packages/storage/hold-service.mjs";
+import { prepareExpiryCampaign,approveExpiryCampaign,confirmExpiryPrice,cancelExpiryCampaign } from "../../packages/storage/expiry-campaign-service.mjs";
+import { brandLogo } from "../preview/preview-controls.mjs";
+export const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const headers={"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store","X-Content-Type-Options":"nosniff","X-Frame-Options":"DENY","Referrer-Policy":"no-referrer","Content-Security-Policy":"default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'","X-Robots-Tag":"noindex, nofollow"};
+export function htmlReply(res,status,html,extra={}){res.writeHead(status,{...headers,...extra});res.end(html);}
+const money=(c,lang)=>new Intl.NumberFormat(lang==="de"?"de-DE":"tr-TR",{style:"currency",currency:"EUR"}).format(c/100);
+const css=`
+*{box-sizing:border-box}body{margin:0;background:#101820;color:#edf3f8;font:15px system-ui,sans-serif}body[data-role=warehouse]{background:radial-gradient(ellipse at 10% 0,#25453b,#101820 65%)}body[data-role=cashier]{background:#13243b}header{position:sticky;top:0;z-index:2;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;background:#19262f;border-bottom:1px solid #43515b;padding:12px 20px}.brand{display:flex;align-items:center;gap:10px;font-size:20px;letter-spacing:2px;font-weight:800}.brand-logo{width:44px;height:44px}.meta{display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:12px}.meta a{padding:9px;border:1px solid #65736d;border-radius:7px;color:#fff;text-decoration:none}main{max-width:1260px;margin:auto;padding:20px}h1{font-size:26px;margin:0 0 14px}h2{font-size:20px;margin:0 0 12px}h3{font-size:16px}small,.muted{color:#b2c4cf}p{line-height:1.5}.panel,.tile{background:#21303bda;border:1px solid #43515b;border-radius:14px;padding:16px;box-shadow:0 8px 24px #0003}.panel{margin:14px 0}.tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.tile{display:grid;align-content:center;justify-items:center;min-height:110px;color:#edf3f8;text-decoration:none;font-size:18px;font-weight:700;text-align:center}.tile[aria-current=true]{border:2px solid #e1bd73;box-shadow:0 0 0 2px #e1bd7344,0 8px 24px #0004}.table-wrap{overflow:auto}table{width:100%;border-collapse:collapse}td,th{padding:11px 8px;text-align:left;border-bottom:1px solid #43515b;vertical-align:top}th{color:#b2c4cf;font-size:12px}details{margin:5px 0}summary{cursor:pointer;color:#e1bd73;padding:8px 0}form{display:flex;flex-wrap:wrap;gap:9px;align-items:end;margin:10px 0}label{display:grid;gap:5px;font-size:12px;min-width:0}input,select,button{font:inherit;min-height:44px;border-radius:8px;padding:9px;color:#edf3f8;background:#101820;border:1px solid #65736d;max-width:100%}button{background:#e1bd73;color:#211a10;font-weight:750;border:0;cursor:pointer}input[type=checkbox]{min-height:20px;width:20px}input[type=number]{width:100px}input[type=search]{width:min(100%,320px)}a{color:#e1bd73}.notice{padding:12px;border:1px solid #e1bd73;border-radius:8px}.bad{border-color:#ef8d88}.list{list-style:none;margin:0;padding:0}.list li{padding:12px 0;border-bottom:1px solid #43515b}.stats{display:flex;gap:12px;flex-wrap:wrap;margin:12px 0}.stats div{padding:12px 18px;border:1px solid #43515b;border-radius:9px;flex:1}.stats b{display:block;font-size:25px;color:#e1bd73}a:focus-visible,input:focus-visible,button:focus-visible,select:focus-visible,summary:focus-visible{outline:3px solid #e1bd73;outline-offset:2px}@media(max-width:700px){main{padding:12px}.tiles{grid-template-columns:repeat(2,minmax(0,1fr))}.tile{min-height:95px;font-size:16px}td,th{font-size:13px}.panel{padding:12px}header{padding:10px}}`;
+export function shell({lang="tr",role="manager",store="",title,content,at}){
+ const de=lang==="de";const date=new Intl.DateTimeFormat(de?"de-DE":"tr-TR",{dateStyle:"short",timeStyle:"short",timeZone:"UTC"}).format(new Date(at));
+ return '<!doctype html><html lang="'+lang+'"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Şahin | '+esc(title)+'</title><style>'+css+'</style><body data-role="'+esc(role)+'"><header><div class="brand">'+brandLogo+'SAHIN</div><div class="meta"><span>'+esc(store)+'</span><time datetime="'+esc(at)+'">'+esc(date)+' UTC</time><a href="?lang=tr">TR</a><a href="?lang=de">DE</a></div></header><main><h1>'+esc(title)+'</h1>'+content+'</main></body></html>';
+}
+function requestOrigin(req,config){
+ const tls=!!req.socket.encrypted,host=config.host??"127.0.0.1",port=req.socket.localPort;
+ // Exact configured origin or loopback host, not an untrusted forwarded header.
+ const protocol=tls?"https:":"http:";
+ if(config.uiOrigin){const u=new URL(config.uiOrigin);if(u.protocol!==protocol||u.origin!==config.uiOrigin||req.headers.host!==u.host)return null;return u.origin;}
+ const authority=(host==="::1"?"[::1]":host)+":"+port;
+ if(req.headers.host!==authority)return null;
+ return protocol+"//"+authority;
+}
+function staffCredential(req,config){
+ const h=req.headers.authorization??"";
+ if(!h.startsWith("Basic ")||h.length>8192)return null;
+ let value;try{value=Buffer.from(h.slice(6),"base64").toString("utf8");}catch{return null;}
+ const i=value.indexOf(":");if(i<1)return null;
+ return (config.credentials??[]).find(c=>c.kind==="staff"&&c.actorId===value.slice(0,i)&&equalSecret(value.slice(i+1),c.token))??null;
+}
+const field=(k,v)=>'<input type="hidden" name="'+k+'" value="'+esc(v)+'">';
+const select=(k,opts)=>'<select name="'+k+'">'+opts.map(([v,n])=>'<option value="'+esc(v)+'">'+esc(n)+'</option>').join("")+'</select>';
+const input=(k,type="text",attrs="")=>'<input name="'+k+'" type="'+type+'" '+attrs+'>';
+function renderApp(db,{actor,storeId,at,lang,screen,q,result,error}){
+ const de=lang==="de",t=(a,b)=>de?b:a,name=r=>de?r.nameDe:r.nameTr;
+ const permission=p=>can(actor,p,storeId),manager=permission("analytics.read"),warehouse=permission("stock.count");
+ const store=db.prepare("SELECT name,timezone FROM stores WHERE id=?").get(storeId);if(!store)throw Error("STORE_NOT_FOUND");
+ const model=readSnapshot(db,()=>readStockModel(db,{storeId,asOf:businessDay(at,store.timezone),at}));
+ const screens=manager?["stock","campaigns","counts","receipts","tasks"]:warehouse?["stock","count","move","hold","receipts","tasks"]:["stock"];
+ screen=screens.includes(screen)?screen:screens[0];
+ const labels={stock:t("Stok","Bestand"),campaigns:t("Kampanyalar","Aktionen"),counts:t("Sayım onayı","Zählfreigabe"),receipts:t("İrsaliyeler","Lieferscheine"),tasks:t("Görevler","Aufgaben"),count:t("Sayım","Zählung"),move:t("Raf hareketi","Umlagerung"),hold:t("Ayır / bloke et","Sperren")};
+ const url=id=>"/app?lang="+lang+"&amp;screen="+id;
+ const form=(action,hidden,fields,label)=>'<form method="post" action="'+url(screen)+'">'+field("action",action)+Object.entries(hidden).map(([k,v])=>field(k,v)).join("")+fields+'<button>'+label+'</button></form>';
+ const search='<form method="get" action="/app">'+field("lang",lang)+field("screen",screen)+'<input type="search" name="q" value="'+esc(q)+'" maxlength="100" placeholder="'+t("Ürün, barkod, parti","Artikel, Barcode, Charge")+'"><button>'+t("Ara","Suchen")+'</button></form>';
+ const rows=model.rows.filter(r=>!q||[r.nameDe,r.nameTr,r.gtin,r.internalCode,r.batchCode].some(v=>String(v??"").toLowerCase().includes(q.toLowerCase())));
+ const table=(heads,rs)=>'<div class="table-wrap"><table><thead><tr>'+heads.map(x=>'<th>'+x+'</th>').join("")+'</tr></thead><tbody>'+rs.join("")+'</tbody></table></div>';
+ const empty=t("Kayıt bulunamadı.","Keine Einträge vorhanden.");
+ let content="";
+ if(["stock","count","move","hold"].includes(screen)){
+  const locs=warehouse||manager?db.prepare("SELECT code,kind FROM store_locations WHERE store_id=? AND active=1 ORDER BY code").all(storeId):[];
+  const operations=r=>{
+   if(!["count","move","hold"].includes(screen))return manager&&permission("campaign.propose")&&r.offerEligible?form("campaign.prepare",{lotId:r.lotId},"",t("Öneri oluştur","Vorschlag erstellen")):"";
+   const details=warehouseStock(db,{actorId:actor.id,lotId:r.lotId});
+   const sources=[["",t("Yerleştirilmemiş","Nicht eingelagert")+" ("+details.unallocated+")"],...details.locations.map(x=>[x.location_code,x.location_code+" ("+x.qty+")"])];
+   const common={id:randomUUID(),lotId:r.lotId,expectedVersion:r.version};
+   if(screen==="count")return form("count.record",common,'<label>'+t("Sayım alanı","Zählbereich")+select("scope", [["unallocated",t("Yerleştirilmemiş","Nicht eingelagert")],["held",t("Bloke","Gesperrt")],...details.locations.map(x=>["loc:"+x.location_code,x.location_code])])+'</label><label>'+t("Fiziksel adet","Ist-Menge")+input("physical","number",'min="0" step="1" required')+'</label>',t("Sayımı kaydet","Zählung speichern"));
+   const qty='<label>'+t("Adet","Menge")+input("quantity","number",'min="1" step="1" required')+'</label>';
+   const from='<label>'+t("Kaynak","Quelle")+select("fromLocation",sources)+'</label>';
+   if(screen==="move")return form("warehouse.move",common,from+'<label>'+t("Hedef","Ziel")+select("toLocation",[["",t("Yerleştirilmemiş","Nicht eingelagert")],...locs.map(x=>[x.code,x.code])])+'</label>'+qty+'<label>'+t("Neden","Grund")+select("reasonCode",[["putaway",t("Yerleştirme","Einlagern")],["replenishment",t("Raf tamamlama","Auffüllen")],["relocation",t("Yer değiştirme","Umlagern")]])+'</label>',t("Hareketi kaydet","Bewegung speichern"));
+   return form("warehouse.hold",common,from+qty+'<label>'+t("Neden","Grund")+select("reasonCode",[["damage",t("Hasar","Schaden")],["quality",t("Kalite","Qualität")],["recall",t("Geri çağırma","Rückruf")],["date_check",t("Tarih kontrolü","Datumsprüfung")]])+'</label>',t("Bloke et","Sperren"));
+  };
+  content=search+table([t("Ürün / parti","Artikel / Charge"),t("Tarih","Datum"),t("Fiziksel / kullanılabilir","Physisch / verfügbar"),t("Fiyat","Preis"),t("İşlem","Aktion")],rows.map(r=>'<tr><td><b>'+esc(name(r))+'</b><br><small>'+esc(r.batchCode)+' · '+esc(r.gtin??r.internalCode)+'</small></td><td>'+esc(r.dateKind)+' '+esc(r.expiryDate)+'</td><td>'+r.physical+' / '+r.available+'<br><small>'+t("Bloke","Gesperrt")+': '+r.held+'</small></td><td>'+money(r.priceCents,lang)+'</td><td>'+operations(r)+'</td></tr>'));
+  if(!rows.length)content+='<p>'+empty+'</p>';
+ }else if(screen==="campaigns"&&manager){
+  const campaigns=db.prepare("SELECT * FROM campaigns WHERE store_id=? ORDER BY proposed_on DESC").all(storeId).map(campaignFromRow);
+  content=table([t("Ürün / parti","Artikel / Charge"),t("Fiyat","Preis"),t("Durum","Status"),t("İşlem","Aktion")],campaigns.map(c=>{const r=model.rows.find(r=>r.lotId===c.lotId);let actions="";
+   if(c.status==="pending"&&permission("campaign.approve"))actions+=form("campaign.approve",{campaignId:c.id},'<label>'+t("Maliyet altı fiyatı açıkça kabul ediyorum","Unter Einstandspreis ausdrücklich bestätigen")+input("acknowledgeBelowCost","checkbox",'value="yes"')+'</label>',t("Onayla","Freigeben"));
+   if(c.status==="approved"&&permission("campaign.publish"))actions+=form("campaign.confirm",{campaignId:c.id},'<label>'+t("Kasada doğrulanan fiyat (sent)","Bestätigter Kassenpreis (Cent)")+input("confirmedPriceCents","number",'min="0" step="1" required')+'</label><label>'+t("Fiziksel parti kodu","Tatsächliche Charge")+input("confirmedBatchCode","text",'required maxlength="80"')+'</label><label>'+t("Fiyat mağazada uygulanıyor","Preis im Markt aktiv")+input("priceAvailableInStore","checkbox",'value="yes" required')+'</label>',t("Fiyatı teyit et","Preis bestätigen"));
+   if(["pending","approved","published"].includes(c.status)&&permission("campaign.cancel"))actions+=form("campaign.cancel",{campaignId:c.id},"",t("İptal et","Stornieren"));
+   return '<tr><td>'+esc(r?name(r):c.lotId)+'<br><small>'+esc(r?.batchCode)+'</small></td><td>'+money(c.basePriceCents,lang)+' → '+money(c.discountedPriceCents,lang)+'</td><td>'+esc(c.status)+'</td><td>'+actions+'</td></tr>';}));if(!campaigns.length)content+='<p>'+empty+'</p>';
+ }else if(screen==="counts"&&manager&&permission("stock.adjust")){
+  const counts=countReviewQueue(db,{actorId:actor.id,storeId});
+  content=table([t("Parti","Charge"),t("Kayıt / sayım","Soll / Ist"),t("İşlem","Aktion")],counts.map(c=>'<tr><td>'+esc(c.lot_id)+'<br>'+esc(c.location_code??c.scope_kind)+'</td><td>'+c.recorded_qty+' / '+c.physical_qty+'</td><td>'+(c.stale?'<p>'+t("Yeniden sayım gerekli","Neu zählen")+'</p>':form("count.decide",{countId:c.id,decision:"approved",reasonCode:"count_difference"},"",t("Farkı onayla","Differenz freigeben")))+form("count.decide",{countId:c.id,decision:"rejected",reasonCode:"recount_required"},"",t("Yeniden sayım iste","Neu zählen lassen"))+'</td></tr>'));if(!counts.length)content+='<p>'+empty+'</p>';
+ }else if(screen==="tasks"&&permission("task.read")){
+  const tasks=dailyTasks(db,{actorId:actor.id,storeId,at}).tasks;
+  content='<ul class="list">'+tasks.map(x=>'<li><b>'+esc(x.kind)+'</b> · '+esc(x.targetId)+' · '+x.quantity+'</li>').join("")+'</ul>';if(!tasks.length)content+='<p>'+empty+'</p>';
+ }else if(screen==="receipts"){
+  const receipts=db.prepare("SELECT r.id,r.external_ref,r.status,COUNT(l.id) lines,SUM(CASE WHEN l.status IN ('accepted','rejected') THEN 0 ELSE 1 END) pending FROM receipts r LEFT JOIN receipt_lines l ON l.receipt_id=r.id WHERE r.store_id=? GROUP BY r.id ORDER BY r.external_ref").all(storeId);
+  content=table([t("İrsaliye","Lieferschein"),t("Durum","Status"),t("Satır / bekleyen","Zeilen / offen")],receipts.map(r=>'<tr><td>'+esc(r.external_ref)+'</td><td>'+esc(r.status)+'</td><td>'+r.lines+' / '+(r.pending??0)+'</td></tr>'));if(!receipts.length)content+='<p>'+empty+'</p>';content+='<p class="muted">'+t("İrsaliye giriş ve onay formları henüz bu ekrana bağlanmadı; mevcut yetkili API kullanılabilir.","Wareneingangs- und Freigabeformulare sind hier noch nicht angeschlossen; die autorisierte API ist verfügbar.")+'</p>';
+ }
+ const title=manager?t("Market yönetimi","Warenwirtschaft"):warehouse?t("Depo","Lager"):t("Kasa stok sorgulama","Kassenbestandsabfrage");
+ const stat=manager?'<div class="stats"><div><small>'+t("Fiziksel stok","Physischer Bestand")+'</small><b>'+model.rows.reduce((n,r)=>n+r.physical,0)+'</b></div><div><small>'+t("POS incelemeleri","POS-Prüfungen")+'</small><b>'+model.pendingPosReviews+'</b></div><div><small>'+t("Yayın güvenilirliği","Publikationsstatus")+'</small><b>'+ (model.publicationReady?t("Hazır","Bereit"):t("Bekliyor","Nicht bereit"))+'</b></div></div>':"";
+ const tiles='<nav class="tiles">'+screens.map(id=>'<a class="tile" href="'+url(id)+'" '+(screen===id?'aria-current="true"':'')+'>'+labels[id]+'</a>').join("")+'</nav>';
+ const status=error?'<p class="notice bad" role="alert">'+esc(error)+'</p>':result?'<p class="notice" role="status">'+t("İşlem kaydedildi","Vorgang gespeichert")+' · '+esc(result.status??result.countId??result.id??"OK")+'</p>':"";
+ return shell({lang,role:manager?"manager":warehouse?"warehouse":"cashier",store:store.name,title,at,content:stat+tiles+status+'<section class="panel"><h2>'+labels[screen]+'</h2>'+content+'</section>'});
+}
+function number(f,k){const x=f.get(k);if(!/^\d+$/.test(x??"")||!Number.isSafeInteger(Number(x)))throw Error("INVALID_INPUT");return Number(x);}
+function runAction(db,ctx,f){
+ const {actor,storeId,at}=ctx,action=f.get("action"),data={actorId:actor.id,storeId,at};
+ const lotId=f.get("lotId");
+ const lot=()=>{if(!db.prepare("SELECT id FROM lots WHERE id=? AND store_id=?").get(lotId,storeId))throw Error("FORBIDDEN");return {...data,lotId};};
+ const movement=()=>({...lot(),id:f.get("id"),expectedVersion:number(f,"expectedVersion"),quantity:number(f,"quantity"),fromLocation:f.get("fromLocation")||null,reasonCode:f.get("reasonCode")});
+ switch(action){
+ case "campaign.prepare":requirePermission(actor,"campaign.propose",storeId);return prepareExpiryCampaign(db,lot());
+ case "campaign.approve":requirePermission(actor,"campaign.approve",storeId);return approveExpiryCampaign(db,{...data,campaignId:f.get("campaignId"),acknowledgeBelowCost:f.get("acknowledgeBelowCost")==="yes"});
+ case "campaign.confirm":requirePermission(actor,"campaign.publish",storeId);return confirmExpiryPrice(db,{...data,campaignId:f.get("campaignId"),confirmedPriceCents:number(f,"confirmedPriceCents"),confirmedBatchCode:f.get("confirmedBatchCode"),priceAvailableInStore:f.get("priceAvailableInStore")==="yes"});
+ case "campaign.cancel":requirePermission(actor,"campaign.cancel",storeId);return cancelExpiryCampaign(db,{...data,campaignId:f.get("campaignId")});
+ case "warehouse.move":requirePermission(actor,"stock.move",storeId);return warehouseOperation(db,{...movement(),kind:"move",toLocation:f.get("toLocation")||null});
+ case "warehouse.hold":requirePermission(actor,"stock.hold",storeId);return holdOperation(db,{...movement(),kind:"hold"});
+ case "count.record":{requirePermission(actor,"stock.count",storeId);const scope=f.get("scope")??"";return recordCount(db,{...lot(),id:f.get("id"),expectedVersion:number(f,"expectedVersion"),physical:number(f,"physical"),scope:scope.startsWith("loc:")?"location":scope,location:scope.startsWith("loc:")?scope.slice(4):null});}
+ case "count.decide":{requirePermission(actor,"stock.adjust",storeId);const countId=f.get("countId");if(!db.prepare("SELECT c.id FROM stock_counts c JOIN lots l ON l.id=c.lot_id WHERE c.id=? AND l.store_id=?").get(countId,storeId))throw Error("FORBIDDEN");return decideCount(db,{...data,countId,decision:f.get("decision"),reasonCode:f.get("reasonCode")});}
+ default:throw Error("FORBIDDEN");
+ }
+}
+export async function localApp(req,res,db,config,u){
+ const origin=requestOrigin(req,config);
+ if(!origin)return htmlReply(res,403,"Forbidden");
+ const credential=staffCredential(req,config);
+ if(!credential)return htmlReply(res,401,"Authentication required",{"WWW-Authenticate":'Basic realm="Sahin staff", charset="UTF-8"'});
+ const actor=actorFromDb(db,credential.actorId),storeId=config.storeId;
+ requirePermission(actor,"stock.read",storeId);
+ const ctx={actor,storeId,at:new Date().toISOString(),lang:u.searchParams.get("lang")==="de"?"de":"tr",screen:u.searchParams.get("screen"),q:(u.searchParams.get("q")??"").slice(0,100)};
+ if(req.method==="POST"){
+  if(req.headers.origin!==origin)return htmlReply(res,403,"Forbidden");
+  if(!req.headers["content-type"]?.startsWith("application/x-www-form-urlencoded"))return htmlReply(res,415,"Unsupported media type");
+  try{ctx.result=runAction(db,ctx,new URLSearchParams(await body(req,16384)));}catch(e){const code=String(e?.message??"");ctx.error=/^[A-Z0-9_]{1,80}$/.test(code)?code:"REQUEST_FAILED";return htmlReply(res,ctx.error==="FORBIDDEN"?403:400,renderApp(db,ctx));}
+ }else if(req.method!=="GET")return htmlReply(res,405,"Method not allowed",{Allow:"GET, POST"});
+ return htmlReply(res,200,renderApp(db,ctx));
+}

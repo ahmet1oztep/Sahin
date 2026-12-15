@@ -1,3 +1,4 @@
+import { localApp } from "./local-app.mjs";
 // Authenticated role-specific API. No browser-supplied actor, store or trusted clock.
 import { equalSecret,body,reply,serverFor,handleError } from "./http.mjs";
 import { actorFromDb } from "../../packages/storage/db-helpers.mjs";
@@ -23,7 +24,8 @@ const actions={
 export function localServer(db,config){
  const server=serverFor(config,async(req,res)=>{
   try{
-   const path=new URL(req.url,"http://localhost").pathname;
+   const u=new URL(req.url,"http://localhost"),path=u.pathname;
+   if(path==="/app")return await localApp(req,res,db,config,u);
    if(req.method==="GET"&&path==="/health")return reply(res,200,{service:"sahin-local",apiVersion:1});
    const authorization=req.headers.authorization;
    const token=typeof authorization==="string"&&authorization.startsWith("Bearer ")?authorization.slice(7):null;
