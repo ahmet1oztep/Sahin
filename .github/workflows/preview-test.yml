@@ -16,4 +16,4 @@ jobs:
         with:
           node-version: '22'
       - run: node --test tests/*.test.mjs
-      - run: python -c "import sqlite3,pathlib; db=sqlite3.connect(':memory:'); db.executescript(pathlib.Path('packages/storage/schema.sql').read_text()); db.executescript(pathlib.Path('packages/storage/management-schema.sql').read_text()); print('SQLite schema OK')"
+      - run: python tests/governance_schema_test.py

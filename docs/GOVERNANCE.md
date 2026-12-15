@@ -1,0 +1,6 @@
+# Governance / Yönetim / Berechtigungen
+- One business, one or many stores; default single store, selector shown only for multiple visible active stores. Existing stores schema is reused. Active flag will come from persistent store settings; no multi-tenant SaaS claim.
+- Roles: owner (all assigned stores, optional all), manager (assigned stores), warehouse (receive/count), cashier (sale), auditor (read). Deny by default. Server auth adapter must provide trusted actor; no user account system deployed yet.
+- Audit event: who, when UTC, where, action, target, allowed before/after, optional correlation ID. No passwords, tokens, or free-form personal data. SQLite update/delete triggers protect against ordinary edits, not privileged DB administrators. Business changes and audit insert must share transaction in future persistence adapter.
+- Campaign default manual. Optional automatic approval only within configured percentage and known permitted margin. Publication revalidates stock, dates, base price and cost. Cancel available; expired or empty lot hidden. Policy example only, not a legal rule. No actual website publication or automatic job yet.
+- Tests cover scope, invalid transitions, audit redaction, cross-store and duplicate constraints. Next stage only after user discussion.
