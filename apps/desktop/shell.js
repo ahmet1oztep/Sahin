@@ -3,22 +3,22 @@ const $ = id => document.getElementById(id);
 const api = window.sahinWindow;
 const copy = {
   tr: {
-    headline:"Mağazana bağlan", intro:"Kurulu Şahin yerel sunucusunun adresini ve personel bilgilerini gir.",
-    "address-label":"Sunucu adresi", "actor-label":"Personel kodu", "token-label":"Erişim anahtarı", connect:"Bağlan",
-    note:"Bağlantıyı kapatmak sunucuyu durdurmaz. Anahtar diske kaydedilmez.",
+    headline:"Mağazana bağlan", intro:"Personel kodun ve parolanla giriş yap.",
+    "address-label":"Sunucu adresi", "actor-label":"Personel kodu", "token-label":"Parola", connect:"Bağlan",
+    note:"Bağlantıyı kapatmak sunucuyu durdurmaz. Parola diske kaydedilmez.",
     CONNECTING:"Bağlanılıyor…", CONNECTED:"Bağlandı.", DISCONNECTED:"",
     INVALID_ADDRESS:"Sunucu adresini kontrol et.", HTTPS_REQUIRED:"Ağ bağlantısı için HTTPS gerekir.",
-    INVALID_CREDENTIALS:"Personel kodunu ve erişim anahtarını kontrol et.",
+    INVALID_CREDENTIALS:"Personel kodunu ve parolanı kontrol et.",
     AUTH_FAILED:"Giriş reddedildi. Bilgilerini kontrol et.", CONNECTION_FAILED:"Sunucuya bağlanılamadı. Adresi, sertifikayı ve sunucunun çalıştığını kontrol et.",
     CONTENT_FAILED:"Ekran bağlantısı kesildi. Yeniden bağlan."
   },
   de: {
-    headline:"Mit der Filiale verbinden", intro:"Adresse des installierten lokalen Sahin-Servers und Personaldaten eingeben.",
-    "address-label":"Serveradresse", "actor-label":"Personal-ID", "token-label":"Zugangsschlüssel", connect:"Verbinden",
-    note:"Das Schließen beendet den Server nicht. Der Schlüssel wird nicht gespeichert.",
+    headline:"Mit der Filiale verbinden", intro:"Mit Personal-ID und Passwort anmelden.",
+    "address-label":"Serveradresse", "actor-label":"Personal-ID", "token-label":"Passwort", connect:"Verbinden",
+    note:"Das Schließen beendet den Server nicht. Das Passwort wird nicht gespeichert.",
     CONNECTING:"Verbindung wird aufgebaut…", CONNECTED:"Verbunden.", DISCONNECTED:"",
     INVALID_ADDRESS:"Serveradresse prüfen.", HTTPS_REQUIRED:"Netzwerkverbindungen benötigen HTTPS.",
-    INVALID_CREDENTIALS:"Personal-ID und Schlüssel prüfen.", AUTH_FAILED:"Anmeldung abgelehnt. Daten prüfen.",
+    INVALID_CREDENTIALS:"Personal-ID und Passwort prüfen.", AUTH_FAILED:"Anmeldung abgelehnt. Daten prüfen.",
     CONNECTION_FAILED:"Server nicht erreichbar. Adresse, Zertifikat und Server prüfen.", CONTENT_FAILED:"Verbindung getrennt. Erneut verbinden."
   }
 };

@@ -6,6 +6,7 @@ import { createInterface } from "node:readline/promises";
 import { openDatabase } from "./database.mjs";
 import { transaction,actorFromDb } from "../../packages/storage/db-helpers.mjs";
 import { requirePermission } from "../../packages/domain/permissions.mjs";
+import { passwordRecord } from "./passwords.mjs";
 import { gtinKey } from "../../packages/domain/barcode.mjs";
 const id=x=>{if(typeof x!=="string"||!/^[A-Za-z0-9_-]{1,64}$/.test(x)||["demo","__proto__","constructor","prototype"].includes(x))throw Error("INVALID_ID");return x;};
 const str=(x,n=200)=>{if(typeof x!=="string"||!x.trim()||x.length>n||/[\x00-\x1f]/.test(x))throw Error("INVALID_TEXT");return x.trim();};
@@ -84,6 +85,7 @@ export function provision(kind,dir,plan){
     db.prepare("INSERT INTO pos_sources VALUES(?,?,?,1)").run(s.id,sourceId,allocation);
     insertMaster(db,s.id,plan);
    });
+   if(plan.ownerPassword!==undefined){const c=credentials.find(x=>x.actorId===owner);c.password=passwordRecord(plan.ownerPassword);if(plan.ownerName)c.displayName=str(plan.ownerName,100);}
    config.credentials=credentials;config.transfer=null;
    if(plan.transferEndpoint||plan.stockKeyPath){
     if(!plan.transferEndpoint||!plan.stockKeyPath)throw Error("TRANSFER_PAIR_REQUIRED");

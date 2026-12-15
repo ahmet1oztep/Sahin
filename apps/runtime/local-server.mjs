@@ -25,11 +25,11 @@ const actions={
  "warehouse.stock":["stock.read",warehouseStock],"warehouse.operation":["stock.move",warehouseOperation],"warehouse.hold":["stock.hold",holdOperation],
  "batch.verify":["stock.adjust",verifyBatch],"campaign.prepare":["campaign.propose",prepareExpiryCampaign],"campaign.approve":["campaign.approve",approveExpiryCampaign],"campaign.confirm":["campaign.publish",confirmExpiryPrice],"campaign.cancel":["campaign.cancel",cancelExpiryCampaign]
 };
-export function localServer(db,config){
+export function localServer(db,config,dir){
  const server=serverFor(config,async(req,res)=>{
   try{
    const u=new URL(req.url,"http://localhost"),path=u.pathname;
-   if(path==="/app")return await localApp(req,res,db,config,u);
+   if(path==="/app")return await localApp(req,res,db,config,u,dir);
    if(serveBrand(req,res,path))return;
    if(path==="/preview-ui.js"&&req.method==="GET"){
     res.writeHead(200,{"Content-Type":"application/javascript; charset=utf-8","X-Content-Type-Options":"nosniff","Cache-Control":"no-store"});

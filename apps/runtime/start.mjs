@@ -40,7 +40,7 @@ if(process.argv.includes("--demo")&&kind==="local"&&config.storeId==="demo"&&!db
  db.exec(`BEGIN;INSERT INTO stores(id,name) VALUES('demo','Demo Markt');INSERT INTO staff(id,role) VALUES('manager','manager'),('warehouse','warehouse'),('cashier','cashier');INSERT INTO staff_stores VALUES('manager','demo'),('warehouse','demo'),('cashier','demo');INSERT INTO pos_sources VALUES('demo','demo-pos','shelf_only',1);COMMIT;`);
 }
 if(process.argv.includes("--demo")&&kind==="central"&&Object.hasOwn(config.storeKeyEnvs??{},"demo"))db.prepare("INSERT OR IGNORE INTO central_stores(id,timezone) VALUES('demo','Europe/Berlin')").run();
-const server=kind==="local"?localServer(db,config):centralServer(db,config);
+const server=kind==="local"?localServer(db,config,dir):centralServer(db,config);
 if(process.argv.includes("--check")){server.close();db.close();unlock();console.log("SAHIN_CHECK_OK");process.exit(0);}
 const stop=kind==="local"&&!recovery?startTransferLoop(db,config):()=>{};
 const stopCampaign=kind==="local"&&!recovery?startCampaignLoop(db,config):()=>{};

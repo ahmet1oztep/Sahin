@@ -49,10 +49,10 @@ internal static class UpdateManager {
             return true;
         }
     }
-    private static void Check(string code,string data,string role,int evidenceVersion=1) {
+    private static void Check(string code,string data,string role,int evidenceVersion=1,int passwordAuth=1) {
         if(role=="client")return;
         var info=new ProcessStartInfo(Path.Combine(code,"runtime","node.exe"),
-            Provisioning.Quote(Path.Combine(code,"apps","runtime","update-check.mjs"))+" "+role+" "+Provisioning.Quote(data)+" 2 "+evidenceVersion);
+            Provisioning.Quote(Path.Combine(code,"apps","runtime","update-check.mjs"))+" "+role+" "+Provisioning.Quote(data)+" 2 "+evidenceVersion+" "+passwordAuth);
         info.UseShellExecute=false;info.CreateNoWindow=true;info.RedirectStandardOutput=true;info.RedirectStandardError=true;
         using(var p=Process.Start(info)) {
             var output=p.StandardOutput.ReadToEndAsync();var error=p.StandardError.ReadToEndAsync();
@@ -80,14 +80,14 @@ internal static class UpdateManager {
                 throw new IOException("ROLLBACK_NOT_AVAILABLE");
             // Previous versions must carry a manifest; older unmanaged packages are refused.
             var candidate=PayloadManifest.Read(previous,role,true,true);
-            Check(trustedChecker,Path.Combine(target,"data"),role,candidate.posEvidence);
+            Check(trustedChecker,Path.Combine(target,"data"),role,candidate.posEvidence,candidate.passwordAuth);
             Check(previous,Path.Combine(target,"data"),role);
             CodeSwap.Swap(target,previous,older,delegate{Check(target,Path.Combine(target,"data"),role);});
             return "ROLLBACK_OK";
         }
         string source=Path.Combine(package,InstallFiles.Source(role));
         var incomingManifest=PayloadManifest.Read(source,role,true);
-        Check(trustedChecker,Path.Combine(target,"data"),role,incomingManifest.posEvidence);
+        Check(trustedChecker,Path.Combine(target,"data"),role,incomingManifest.posEvidence,incomingManifest.passwordAuth);
         InstallFiles.Install(source,incoming,role);
         PayloadManifest.Read(incoming,role,true,true);
         // Retain the exact effective service account ACL of the existing root.

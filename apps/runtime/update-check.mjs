@@ -2,11 +2,12 @@
 import { DatabaseSync } from "node:sqlite";
 import { readFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
-const [kind, dir, expected, evidenceVersion="1"] = process.argv.slice(2);
+const [kind, dir, expected, evidenceVersion="1",passwordAuth="1"] = process.argv.slice(2);
 try {
   if (!["local","central"].includes(kind) || expected !== "2" || !["0","1"].includes(evidenceVersion)) throw Error("UPDATE_SCHEMA_UNSUPPORTED");
   if (existsSync(join(dir,"runtime.lock"))) throw Error("RUNTIME_LOCK_REVIEW");
   const config = JSON.parse(readFileSync(join(dir,"config.json"),"utf8"));
+  if(kind==="local"&&passwordAuth==="0"&&config.credentials?.some(c=>c.password))throw Error("PASSWORD_AUTH_DOWNGRADE_BLOCKED");
   if (config.recoveryPending) throw Error("RECOVERY_PENDING");
   const path = join(dir,kind+".sqlite");
   if (!existsSync(path)) throw Error("DATABASE_MISSING");

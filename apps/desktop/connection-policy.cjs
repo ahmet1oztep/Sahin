@@ -27,7 +27,7 @@ function allowedNavigation(value, origin) {
 
 function credentials(value) {
   if (!value || typeof value.actor !== "string" || typeof value.token !== "string" ||
-      !/^[A-Za-z0-9_-]{1,64}$/.test(value.actor) || !/^[A-Za-z0-9_-]{32,256}$/.test(value.token))
+      !/^[A-Za-z0-9_-]{1,64}$/.test(value.actor) || !/^[\x20-\x7e]{12,256}$/.test(value.token))
     throw Error("INVALID_CREDENTIALS");
   return { actor: value.actor, token: value.token };
 }

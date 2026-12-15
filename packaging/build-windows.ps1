@@ -58,7 +58,7 @@ foreach ($component in @(@{Folder='01-Market-Yerel-Sunucusu';Role='local';Schema
   $relative=$file.FullName.Substring($folder.Length+1).Replace('\','/')
   $hashes[$relative]=(Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
  }
- @{role=$component.Role;schema=$component.Schema;posEvidence=$(if($component.Role -eq 'local'){1}else{0});revision=$revision;files=$hashes} | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $folder 'sahin-payload.json') -Encoding UTF8
+ @{role=$component.Role;schema=$component.Schema;posEvidence=$(if($component.Role -eq 'local'){1}else{0});passwordAuth=$(if($component.Role -eq 'local'){1}else{0});revision=$revision;files=$hashes} | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $folder 'sahin-payload.json') -Encoding UTF8
 }
 # Separate visual installer; it installs the existing folder payloads, not a self-extracting EXE.
 $installer = Join-Path $out 'SahinKurulum.exe'
