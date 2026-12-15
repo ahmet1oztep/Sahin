@@ -18,9 +18,13 @@ foreach ($item in @(@{Folder='01-Market-Yerel-Sunucusu';Kind='local';Exe='SahinM
  Copy-Item (Join-Path $root 'apps/runtime') (Join-Path $dest 'apps/runtime') -Recurse
  New-Item (Join-Path $dest 'apps/preview') -ItemType Directory -Force | Out-Null
  foreach ($module in @('preview-controls.mjs','designs.mjs','customer-view.mjs','role-surface.mjs','warehouse-model.mjs','domain.mjs')) { Copy-Item (Join-Path $root ('apps/preview/'+$module)) (Join-Path $dest 'apps/preview') }
+ Copy-Item (Join-Path $root 'packaging/Install-Service.ps1') $dest
+ $tokens=$null; $errors=$null
+ [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $dest 'Install-Service.ps1'),[ref]$tokens,[ref]$errors) | Out-Null
+ if ($errors.Count -gt 0) { throw 'Service installer syntax invalid' }
  Set-Content (Join-Path $dest 'runtime-kind.txt') $item.Kind -Encoding ascii
  $exe=Join-Path $dest $item.Exe
- & $csc /nologo /target:exe /platform:x64 "/out:$exe" (Join-Path $root 'packaging/Launcher.cs')
+ & $csc /nologo /target:exe /platform:x64 /reference:System.ServiceProcess.dll "/out:$exe" (Join-Path $root 'packaging/Launcher.cs')
  if ($LASTEXITCODE -ne 0) { throw 'Launcher compilation failed' }
  & $exe --demo --check
  if ($LASTEXITCODE -ne 0) { throw 'Runtime smoke failed' }

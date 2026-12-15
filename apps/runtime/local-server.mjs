@@ -32,6 +32,7 @@ export function localServer(db,config){
   try{
    const u=new URL(req.url,"http://localhost"),path=u.pathname;
    if(path==="/app")return await localApp(req,res,db,config,u);
+   if(path==="/preview-ui.js"&&req.method==="GET"){res.writeHead(200,{"Content-Type":"application/javascript; charset=utf-8","X-Content-Type-Options":"nosniff","Cache-Control":"no-store"});return res.end('(()=>{const el=document.querySelector("[data-preview-clock]");if(!el)return;const locale=document.documentElement.lang==="de"?"de-DE":"tr-TR";const h=new Intl.DateTimeFormat(locale,{hour:"2-digit",minute:"2-digit",hourCycle:"h23"}),d=new Intl.DateTimeFormat(locale,{day:"2-digit",month:"2-digit",year:"numeric"});function tick(){const now=new Date();el.dateTime=now.toISOString();el.querySelector("b").textContent=h.format(now);el.querySelector("small").textContent=d.format(now);}tick();setInterval(tick,1000);})();');}
    if(req.method==="GET"&&path==="/health")return reply(res,200,{service:"sahin-local",apiVersion:1});
    const authorization=req.headers.authorization;
    const token=typeof authorization==="string"&&authorization.startsWith("Bearer ")?authorization.slice(7):null;

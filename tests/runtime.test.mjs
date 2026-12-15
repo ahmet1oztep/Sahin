@@ -197,3 +197,15 @@ test("automatic campaign preparation creates only eligible proposals, never fabr
   assert.equal(db.prepare("SELECT COUNT(*) n FROM campaign_price_confirmations").get().n,0);
  }finally{db.close();}
 });
+
+test("actual staff UI shares role-specific theme controls without losing selected view or authorization",async()=>{
+ const db=new DatabaseSync(":memory:");loadSchema(db);
+ db.exec("INSERT INTO stores(id,name) VALUES('s','Store'); INSERT INTO staff(id,role) VALUES('w','warehouse'); INSERT INTO staff_stores VALUES('w','s');");
+ const server=localServer(db,{storeId:"s",credentials:[{kind:"staff",actorId:"w",token}]});
+ try{
+  const a=await listen(server),headers={authorization:"Basic "+Buffer.from("w:"+token).toString("base64")};
+  const r=await fetch(a+"/app?screen=tasks&design=classic&theme=nordic&lang=de",{headers});assert.equal(r.status,200);
+  const html=await r.text();assert.match(html,/data-role="warehouse" data-design="classic" data-theme="nordic"/);assert.match(html,/class="fan-trigger"/);assert.match(html,/screen=tasks/);assert.match(html,/class="flag"/);assert.match(r.headers.get("content-security-policy"),/script-src 'self'/);
+  assert.equal((await fetch(a+"/preview-ui.js")).status,200);
+ }finally{await close(server);db.close();}
+});

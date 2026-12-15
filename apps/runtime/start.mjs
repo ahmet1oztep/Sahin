@@ -1,5 +1,5 @@
 // Portable folder entry point. Configuration and databases are not bundled.
-import { existsSync,mkdirSync,readFileSync,writeFileSync } from "node:fs";
+import { existsSync,mkdirSync,readFileSync,writeFileSync,rmSync } from "node:fs";
 import { resolve,dirname } from "node:path";
 import { randomBytes } from "node:crypto";
 import { emailSettings,startEmailLoop } from "./email-channel.mjs";
@@ -13,7 +13,7 @@ const kind=process.argv[2],dir=resolve(process.argv[3]??"data");
 if(!["local","central"].includes(kind))throw Error("INVALID_RUNTIME_KIND");
 const configPath=resolve(dir,"config.json");
 if(!existsSync(configPath)&&!process.argv.includes("--demo")){
- if(process.argv.includes("--check"))throw Error("SETUP_REQUIRED");
+ if(process.argv.includes("--check")||process.argv.includes("--service-child"))throw Error("SETUP_REQUIRED");
  await setupWizard(kind,dir);
 }
 if(!existsSync(configPath)&&process.argv.includes("--demo")){
@@ -38,5 +38,6 @@ const stopCampaign=kind==="local"?startCampaignLoop(db,config):()=>{};
 const stopBackup=startBackupLoop(db,config,kind);
 const stopEmail=kind==="central"?startEmailLoop(db,emailSettings(config)):()=>{};
 server.listen(config.port,config.host,()=>console.log("Sahin "+kind+" listening on "+config.host+":"+config.port));
-const shutdown=()=>{stop();stopCampaign();stopBackup();stopEmail();server.close(()=>{db.close();unlock();process.exit(0);});};
+let shuttingDown=false;const shutdown=()=>{if(shuttingDown)return;shuttingDown=true;stop();stopCampaign();stopBackup();stopEmail();server.close(()=>{db.close();unlock();process.exit(0);});};
+if(process.argv.includes("--service-child")){const stopFile=resolve(dir,"service.stop");const timer=setInterval(()=>{if(existsSync(stopFile)){clearInterval(timer);rmSync(stopFile,{force:true});shutdown();}},500);timer.unref();}
 process.on("SIGINT",shutdown);process.on("SIGTERM",shutdown);
