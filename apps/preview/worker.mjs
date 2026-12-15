@@ -5,7 +5,7 @@ import {simulateSale} from "./domain.mjs";
 import {renderWarehouse} from "./warehouse-view.mjs";
 import {warehousePreview} from "./warehouse-model.mjs";
 import {renderImport} from "./import-view.mjs";
-const headers={"Cache-Control":"no-store, private","X-Robots-Tag":"noindex, nofollow","X-Content-Type-Options":"nosniff","X-Frame-Options":"DENY","Referrer-Policy":"no-referrer","Content-Security-Policy":"default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"};
+const headers={"Cache-Control":"no-store, private","X-Robots-Tag":"noindex, nofollow","X-Content-Type-Options":"nosniff","X-Frame-Options":"DENY","Referrer-Policy":"no-referrer","Content-Security-Policy":"default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"};
 export default {async fetch(request,env){
  if(!env.PREVIEW_PASSWORD||!env.PREVIEW_USERNAME)return new Response("Preview unavailable",{status:503,headers});
  const actual=request.headers.get("Authorization")||"",expected="Basic "+btoa(env.PREVIEW_USERNAME+":"+env.PREVIEW_PASSWORD);
