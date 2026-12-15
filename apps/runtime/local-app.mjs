@@ -1,5 +1,6 @@
 // Staff HTTP entry point: authenticate, validate request, dispatch and render.
-import { body } from './http.mjs';
+import { registerLookup, finishRegisterSale, returnRegisterLine } from "./register.mjs";
+import { body, reply } from './http.mjs';
 import { actorFromDb } from '../../packages/storage/db-helpers.mjs';
 import { requirePermission } from '../../packages/domain/permissions.mjs';
 import { requestOrigin,staffCredential } from './staff-auth.mjs';
@@ -10,7 +11,7 @@ import { passwordScreen } from "./ui/personnel.mjs";
 import { htmlReply, shell } from './ui/shell.mjs';
 export { htmlReply,esc,shell } from './ui/shell.mjs'; // compatibility for existing central callers
 // A form must send the exact same origin on POST. no-referrer would turn it into null in Chromium.
-const staffCsp={"Referrer-Policy":"same-origin","Content-Security-Policy":"default-src 'none'; script-src 'self'; img-src 'self'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"};
+const staffCsp={"Referrer-Policy":"same-origin","Content-Security-Policy":"default-src 'none'; script-src 'self'; connect-src 'self'; img-src 'self'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"};
 export async function localApp(req,res,db,config,u,dir){
  const origin=requestOrigin(req,config);
  if(!origin)return htmlReply(res,403,"Forbidden");
@@ -20,7 +21,9 @@ export async function localApp(req,res,db,config,u,dir){
  requirePermission(actor,"stock.read",storeId);
  const ctx={actor,storeId,personnelEnabled:!!dir,recoveryPending:config.recoveryPending===true,at:new Date().toISOString(),lang:u.searchParams.get("lang")==="de"?"de":"tr",screen:u.searchParams.get("screen"),design:u.searchParams.get("design"),theme:u.searchParams.get("theme"),page:Number(u.searchParams.get("page")??1),lot:(u.searchParams.get("lot")??"").slice(0,128),q:(u.searchParams.get("q")??"").slice(0,256)};
  if(dir&&mayManage(actor,storeId))ctx.personnel=listPersonnel(db,config,ctx);
- const activation=!!credential.activationUntil;
+ ctx.registerEnabled=config.register===true;
+ ctx.staffDisplay=Object.fromEntries((config.credentials??[]).map(c=>[c.actorId,c.displayName??c.actorId]));
+ const activation=!!credential.activationUntil||!!dir&&credential.password?.kind!=="pin";
  if(req.method==="POST"){
   if(req.headers.origin!==origin){
    const de=ctx.lang==="de",title=de?"Anfrage abgelehnt":"İşlem reddedildi";
@@ -34,9 +37,15 @@ export async function localApp(req,res,db,config,u,dir){
    ctx.actor=actorFromDb(db,credential.actorId);
    if(action==="password.change"){changeOwnPassword(db,dir,config,ctx,form.get("password"),form.get("confirm"));return htmlReply(res,200,passwordScreen(ctx,true),staffCsp);}
    if(activation)throw Error("PASSWORD_CHANGE_REQUIRED");
-   if(action==="personnel.manage"){ctx.result=managePersonnel(db,dir,config,ctx,{action:form.get("operation"),actorId:form.get("actorId"),name:form.get("name"),role:form.get("role")});ctx.personnel=listPersonnel(db,config,ctx);}
+   if(action==="personnel.manage"){ctx.result=managePersonnel(db,dir,config,ctx,{action:form.get("operation"),actorId:form.get("actorId"),name:form.get("name"),role:form.get("role"),pin:form.get("pin")});ctx.personnel=listPersonnel(db,config,ctx);}
+   else if(action==="register.sale")ctx.result=finishRegisterSale(db,ctx,form);
+   else if(action==="register.return")ctx.result=returnRegisterLine(db,ctx,form);
    else ctx.result=runAction(db,ctx,form);
   }catch(e){const code=String(e?.message??"");ctx.error=/^[A-Z0-9_]{1,80}$/.test(code)?code:"REQUEST_FAILED";return htmlReply(res,ctx.error==="FORBIDDEN"?403:400,activation?passwordScreen(ctx,false,ctx.error):renderApp(db,ctx),staffCsp);}
  }else if(req.method!=="GET")return htmlReply(res,405,"Method not allowed",{Allow:"GET, POST"});
+ if(req.method==="GET"&&u.searchParams.has("registerLookup")){
+  if(activation)throw Error("FORBIDDEN");
+  return reply(res,200,registerLookup(db,ctx,u.searchParams.get("registerLookup")));
+ }
  return htmlReply(res,200,activation?passwordScreen(ctx,false):renderApp(db,ctx),staffCsp);
 }

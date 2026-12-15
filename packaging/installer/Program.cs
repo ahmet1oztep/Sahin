@@ -32,6 +32,7 @@ internal static class Program {
                 using(var quick=new QuickForm(root)){
                     Application.Run(quick);
                     if(quick.OpenQuick){QuickInstall.Open(QuickInstall.Root);return 0;}
+                    if(quick.Training){QuickInstall.OpenTraining(root);return 0;}
                     if(!quick.Professional)return 0;
                 }
             }

@@ -6,7 +6,8 @@ import { createInterface } from "node:readline/promises";
 import { openDatabase } from "./database.mjs";
 import { transaction,actorFromDb } from "../../packages/storage/db-helpers.mjs";
 import { requirePermission } from "../../packages/domain/permissions.mjs";
-import { passwordRecord } from "./passwords.mjs";
+import { passwordRecord, pinRecord } from "./passwords.mjs";
+import { availableLogin, staffName } from "./staff-names.mjs";
 import { gtinKey } from "../../packages/domain/barcode.mjs";
 const id=x=>{if(typeof x!=="string"||!/^[A-Za-z0-9_-]{1,64}$/.test(x)||["demo","__proto__","constructor","prototype"].includes(x))throw Error("INVALID_ID");return x;};
 const str=(x,n=200)=>{if(typeof x!=="string"||!x.trim()||x.length>n||/[\x00-\x1f]/.test(x))throw Error("INVALID_TEXT");return x.trim();};
@@ -62,6 +63,23 @@ export function addMasterData(db,{actorId,storeId,at,kind,row}){
   return {status:"created",id:target};
  });
 }
+function seedTrainingStock(db,storeId){
+ const products=[
+  ["milk","2000000000015","Milch","Süt",129,12],
+  ["bread","2000000000022","Brot","Ekmek",219,18],
+  ["water","2000000000039","Wasser","Su",69,24],
+  ["chocolate","2000000000046","Schokolade","Çikolata",159,15],
+  ["oil","2000000000053","Sonnenblumenöl","Ayçiçek yağı",349,10]
+ ];
+ const lot=db.prepare("INSERT INTO lots(id,store_id,product_id,lot_code,date_kind) VALUES(?,?,?,'TRAINING','NONE')");
+ const movement=db.prepare("INSERT INTO stock_events(id,lot_id,kind,delta,created_at) VALUES(?,?,'RECEIPT',?,?)");
+ const at=new Date().toISOString();
+ for(const [id,gtin,nameDe,nameTr,priceCents,qty] of products){
+  insertMaster(db,storeId,{products:[{id,gtin,nameDe,nameTr,priceCents,dateKind:"NONE"}]});
+  lot.run("training-"+id,storeId,id);
+  movement.run(randomUUID(),"training-"+id,qty,at);
+ }
+}
 export function provision(kind,dir,plan){
  if(!["local","central"].includes(kind))throw Error("INVALID_RUNTIME_KIND");
  dir=resolve(dir);if(existsSync(dir))throw Error("DATA_DIRECTORY_EXISTS");
@@ -74,18 +92,31 @@ export function provision(kind,dir,plan){
    config.storeKeyFiles={};config.productImagesDir=join(dir,"product-images");mkdirSync(join(stage,"product-images"));
    transaction(db,()=>{for(const s of stores){db.prepare("INSERT INTO central_stores(id,timezone) VALUES(?,?)").run(s.id,s.timezone);const filename="stock-"+s.id+".key";write(join(stage,filename),secret()+"\n");config.storeKeyFiles[s.id]=join(dir,filename);}});
   }else{
+   if(plan.training===true&&(net.host!=="127.0.0.1"||net.port!==18793||plan.store.id!=="training-market"||plan.transferEndpoint||plan.stockKeyPath))throw Error("INVALID_PLAN");
    const s=stores[0],owner=id(plan.ownerId||"owner"),posId=id(plan.posId||"pos-terminal"),sourceId=id(plan.sourceId||"pos-source");
    const staff=[{id:owner,role:"owner"},...(plan.staff??[]),{id:posId,role:"cashier"}];
    if(new Set(staff.map(x=>id(x.id))).size!==staff.length||staff.some(x=>!["owner","manager","warehouse","cashier","auditor"].includes(x.role)))throw Error("INVALID_STAFF");
+   if(staff.slice(1,-1).some(p=>p.role==="owner"))throw Error("INVALID_STAFF");
    config.storeId=s.id;config.campaignActorId=owner;
+   if(plan.register===true)config.register=true;
    transaction(db,()=>{
     db.prepare("INSERT INTO stores(id,name,timezone) VALUES(?,?,?)").run(s.id,s.name,s.timezone);
     for(const p of staff){db.prepare("INSERT INTO staff(id,role) VALUES(?,?)").run(p.id,p.role);db.prepare("INSERT INTO staff_stores VALUES(?,?)").run(p.id,s.id);const c={kind:p.id===posId?"pos":"staff",actorId:p.id,token:secret()};if(c.kind==="pos")c.sourceId=sourceId;credentials.push(c);}
     const allocation=plan.allocationMode??"shelf_only";if(!["shelf_only","shelf_and_unallocated"].includes(allocation))throw Error("INVALID_ALLOCATION");
     db.prepare("INSERT INTO pos_sources VALUES(?,?,?,1)").run(s.id,sourceId,allocation);
     insertMaster(db,s.id,plan);
+    if(plan.training===true)seedTrainingStock(db,s.id);
    });
    if(plan.ownerPassword!==undefined){const c=credentials.find(x=>x.actorId===owner);c.password=passwordRecord(plan.ownerPassword);if(plan.ownerName)c.displayName=str(plan.ownerName,100);}
+   for(const p of [{id:owner,name:plan.ownerName,pin:plan.ownerPin},...staff.slice(1,-1)]){
+    if(p.pin===undefined&&p.name===undefined)continue;
+    if(p.id===owner&&p.pin===undefined)continue;
+    const c=credentials.find(x=>x.actorId===p.id);
+    c.displayName=staffName(p.name);
+    c.loginName=availableLogin(c.displayName,credentials,c.actorId);
+    c.password=pinRecord(p.pin);
+    delete c.token;
+   }
    config.credentials=credentials;config.transfer=null;
    if(plan.transferEndpoint||plan.stockKeyPath){
     if(!plan.transferEndpoint||!plan.stockKeyPath)throw Error("TRANSFER_PAIR_REQUIRED");
@@ -97,7 +128,7 @@ export function provision(kind,dir,plan){
   // Check DB before making installation visible. No overwrite and no opening stock invented.
   if(db.prepare("PRAGMA integrity_check").get().integrity_check!=="ok"||db.prepare("PRAGMA foreign_key_check").all().length)throw Error("DATABASE_CHECK_FAILED");
   db.close();db=null;write(join(stage,"config.json"),JSON.stringify(config,null,2));
-  if(kind==="local")write(join(stage,"credentials.private.txt"),credentials.map(c=>c.kind+"\t"+c.actorId+"\t"+c.token).join("\n")+"\n");
+  if(kind==="local")write(join(stage,"credentials.private.txt"),credentials.filter(c=>c.token).map(c=>c.kind+"\t"+c.actorId+"\t"+c.token).join("\n")+"\n");
   if(existsSync(dir))throw Error("DATA_DIRECTORY_EXISTS");
   renameSync(stage,dir);return {dir,kind,stores:stores.map(s=>s.id),staff:credentials.length};
  }catch(e){db?.close();rmSync(stage,{recursive:true,force:true});throw e;}

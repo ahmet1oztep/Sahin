@@ -45,7 +45,7 @@ export function localServer(db,config,dir){
    const actor=actorFromDb(db,credential.actorId),storeId=config.storeId,at=new Date().toISOString();
    if(!actor.active)throw Error("FORBIDDEN");
    if(input.action==="pos.document"||input.action==="pos.checkpoint"){
-    if(credential.kind!=="pos")throw Error("FORBIDDEN");
+    if(credential.kind!=="pos"||config.register===true)throw Error("FORBIDDEN");
     requirePermission(actor,"sale.record",storeId);
     const ctx={actorId:actor.id,storeId,sourceId:credential.sourceId,at};
     return reply(res,200,input.action==="pos.document"?importPosDocument(db,input.data,ctx):recordPosCheckpoint(db,{...input.data,...ctx}));

@@ -49,7 +49,7 @@ internal static class UpdateManager {
             return true;
         }
     }
-    private static void Check(string code,string data,string role,int evidenceVersion=1,int passwordAuth=1) {
+    private static void Check(string code,string data,string role,int evidenceVersion=1,int passwordAuth=2) {
         if(role=="client")return;
         var info=new ProcessStartInfo(Path.Combine(code,"runtime","node.exe"),
             Provisioning.Quote(Path.Combine(code,"apps","runtime","update-check.mjs"))+" "+role+" "+Provisioning.Quote(data)+" 2 "+evidenceVersion+" "+passwordAuth);

@@ -6,7 +6,7 @@ import { auditEvent } from "../domain/audit.mjs";
 import { normalizePosEvent } from "../domain/pos.mjs";
 import { applyPosMovements } from "./pos-movements.mjs";
 
-export function ingestPosEvent(db,r){
+export function ingestPosEvent(db,r,{registerPayment,requirePosted=false}={}){
  return transaction(db,()=>{
   requireClock(r.at);requireClock(r.occurredAt);
   const actor=actorFromDb(db,r.actorId);requirePermission(actor,"sale.record",r.storeId);
@@ -15,7 +15,7 @@ export function ingestPosEvent(db,r){
   const lines=normalizePosEvent(r);
   const sequence=r.sequence??null;
   if(sequence!==null&&(!Number.isSafeInteger(sequence)||sequence<1))throw Error("INVALID_SEQUENCE");
-  const payload={kind:r.kind,occurredAt:r.occurredAt,lines,sequence};
+  const payload={kind:r.kind,occurredAt:r.occurredAt,lines,sequence,...(registerPayment?{registerPayment}:{})};
   const hash=createHash("sha256").update(JSON.stringify(payload)).digest("hex");
   const previous=db.prepare("SELECT e.id,e.request_hash,r.status,r.reason_code FROM pos_events e JOIN pos_current_results r ON r.event_id=e.id WHERE e.store_id=? AND e.source_id=? AND e.external_id=?").get(r.storeId,r.sourceId,r.externalId);
   if(previous){if(previous.request_hash!==hash)throw Error("POS_EVENT_CONFLICT");return {eventId:previous.id,status:previous.status,reason:previous.reason_code,replayed:true};}
@@ -24,6 +24,7 @@ export function ingestPosEvent(db,r){
   if(sequence!==null)db.prepare("INSERT INTO pos_sequence VALUES(?,?,?,?)").run(id,r.storeId,r.sourceId,sequence);
   const ctx={id,storeId:r.storeId,sourceId:r.sourceId,actor,at:r.at,asOf,mode:config.allocation_mode};
   const {status,reason}=applyPosMovements(db,{ctx,payload,timezone:config.timezone});
+  if(requirePosted&&status!=="posted")throw Error("REGISTER_STOCK_UNAVAILABLE");
   db.prepare("INSERT INTO pos_results VALUES(?,?,?,?)").run(id,status,reason,r.at);
   writeAudit(db,auditEvent({id:"pos:"+id,actor,action:"sale.record",storeId:r.storeId,targetId:id,at:r.at,after:{status,reasonCode:reason},correlationId:id}));
   outbox(db,{id:"pos:"+id,storeId:r.storeId,type:status==="posted"?"pos."+r.kind:"pos.review",targetId:id,payload:{eventId:id,status,reason},at:r.at});

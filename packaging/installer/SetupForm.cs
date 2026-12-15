@@ -132,9 +132,11 @@ internal sealed class SetupForm : Form {
         Field("tlsCert",T("TLS sertifikası","TLS Zertifikat"),"",true);
         if(Role=="local") {
             Field("uiOrigin",T("Personel HTTPS adresi","Arbeitsplatz HTTPS-Adresse"));
-            Field("ownerId",T("Yetkili kullanıcı","Eigentümer"),"owner");
-            Field("ownerPassword",T("Yönetici parolası (isteğe bağlı)","Administratorpasswort (optional)"));
-            values["ownerPassword"].UseSystemPasswordChar=true;
+            Field("ownerName",T("Yöneticinin adı","Name der Leitung"));
+            Field("ownerPin",T("Yönetici PIN’i (6 rakam)","Inhaber-PIN (6 Ziffern)"));
+            values["ownerPin"].UseSystemPasswordChar=true;values["ownerPin"].MaxLength=6;
+            var generate=new Button{AutoSize=true,Text=T("PIN üret","PIN erzeugen")};generate.Click+=delegate{values["ownerPin"].Text=PersonnelFields.NewPin();};fields.Controls.Add(generate);
+            personnel=new PersonnelFields(language.SelectedIndex==1);fields.Controls.Add(personnel);
             Field("posId",T("POS makine kullanıcısı","POS-Konto"),"pos-terminal");
             Field("sourceId",T("POS kaynak kodu","POS-Quelle"),"pos-source");
             Field("staff",T("Personel TSV","Personal TSV"),"",true);
@@ -147,6 +149,7 @@ internal sealed class SetupForm : Form {
         foreach(var pair in previous) if(values.ContainsKey(pair.Key)) values[pair.Key].Text=pair.Value;
     }
     string V(string key) { return values[key].Text.Trim(); }
+    PersonnelFields personnel;
     Dictionary<string,object> Plan() {
         var p=new Dictionary<string,object>();
         foreach(string key in new[]{"host","port","tlsKey","tlsCert"}) p[key]=V(key);
@@ -156,11 +159,12 @@ internal sealed class SetupForm : Form {
             p["stores"]=stores;
         } else {
             p["store"]=new {id=V("storeId"),name=V("storeName"),timezone=V("timezone")};
-            foreach(string key in new[]{"uiOrigin","ownerId","posId","sourceId","transferEndpoint","stockKeyPath"}) p[key]=V(key);
+            foreach(string key in new[]{"uiOrigin","posId","sourceId","transferEndpoint","stockKeyPath"}) p[key]=V(key);
             var master=new Dictionary<string,string>();
             foreach(string key in new[]{"staff","suppliers","locations","products"}) master[key]=V(key);
             p["masterFiles"]=master;
-            if(!String.IsNullOrEmpty(values["ownerPassword"].Text))p["ownerPassword"]=values["ownerPassword"].Text;
+            if(!PersonnelFields.ValidPin(V("ownerPin"))||V("ownerName").Length==0)throw new ArgumentException("PASSWORD_INVALID");
+            p["ownerName"]=V("ownerName");p["ownerPin"]=V("ownerPin");p["personnel"]=personnel.ReadPlan();
         }
         return p;
     }
@@ -250,7 +254,9 @@ internal sealed class SetupForm : Form {
                 status.Text=SetupMessages.Explain("INVALID_TEXT",language.SelectedIndex==1);values["storeName"].Focus();return;
             }
         }
-        var plan=component=="client"?null:Plan();
+        Dictionary<string,object> plan;
+        try{plan=component=="client"?null:Plan();}
+        catch(ArgumentException ex){status.Text=SetupMessages.Explain(ex.Message,language.SelectedIndex==1);return;}
         bool configuredNow=false;
         if(MessageBox.Show(destination+"\n\n"+(resume?T("Yarım kalan yapılandırma yeniden denensin mi?","Unvollständige Konfiguration erneut versuchen?"):T("Yeni kurulum başlatılsın mı?","Neue Installation starten?")),Text,MessageBoxButtons.YesNo)!=DialogResult.Yes) return;
         busy=true; install.Enabled=service.Enabled=health.Enabled=update.Enabled=rollback.Enabled=stop.Enabled=role.Enabled=language.Enabled=fields.Enabled=false;

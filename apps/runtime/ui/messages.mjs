@@ -1,7 +1,11 @@
 // Keep machine error codes stable; show operators a human-readable next action.
 const copy={
- PASSWORD_INVALID:["En az 12 karakterli geçerli bir parola girin; geçici kodu yeniden kullanmayın.","Gültiges Passwort mit mindestens 12 Zeichen eingeben; temporären Code nicht wiederverwenden."],
- PASSWORD_MISMATCH:["Parolalar eşleşmiyor.","Passwörter stimmen nicht überein."],
+ REGISTER_STOCK_UNAVAILABLE:["Satış kaydedilmedi. Satılabilir stok veya açık sayımı kontrol edin.","Verkauf nicht gebucht. Verkaufbaren Bestand oder offene Inventur prüfen."],
+ REGISTER_PRICE_CHANGED:["Fiyat değişti. Sepeti yenileyin ve ödeme tutarını yeniden kontrol edin.","Preis geändert. Warenkorb neu erfassen und Betrag erneut prüfen."],
+ REGISTER_PAYMENT_INVALID:["Ödeme türünü ve tutarını kontrol edin.","Zahlungsart und Betrag prüfen."],
+ REGISTER_RETURN_INVALID:["İade miktarını ve orijinal parti kodunu kontrol edin.","Rückgabemenge und ursprüngliche Chargennummer prüfen."],
+ PASSWORD_INVALID:["Altı rakamdan oluşan bir PIN girin. Geçici PIN’den farklı bir PIN seçin.","Geben Sie sechs Ziffern ein. Wählen Sie eine andere PIN als die temporäre PIN."],
+ PASSWORD_MISMATCH:["PIN’ler eşleşmiyor.","Die PINs stimmen nicht überein."],
  PASSWORD_CHANGE_REQUIRED:["Önce kendi parolanızı oluşturun.","Zuerst ein eigenes Passwort festlegen."],
  INVALID_STAFF:["Personel kodu, durum veya yetki uygun değil.","Personal-ID, Status oder Rolle ungültig."],
  FORBIDDEN:["Bu işlem için yetkiniz yok.","Für diesen Vorgang fehlt die Berechtigung."],

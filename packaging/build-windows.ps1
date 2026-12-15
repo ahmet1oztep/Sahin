@@ -46,7 +46,10 @@ foreach ($item in @(@{Folder='01-Market-Yerel-Sunucusu';Kind='local';Exe='SahinM
  Remove-Item (Join-Path $dest 'smoke-out.txt'),(Join-Path $dest 'smoke-err.txt') -Force
  Remove-Item (Join-Path $dest 'data') -Recurse -Force
 }
-Copy-Item (Join-Path $root 'delivery/*') $out -Recurse -Force
+Copy-Item (Join-Path $root 'delivery/BENI-OKU.md') $out
+$templates=Join-Path $out 'Aktarim-Sablonlari'
+New-Item -ItemType Directory $templates | Out-Null
+Copy-Item (Join-Path $root 'delivery/09-Kurulum-Rehberi/*.tsv') $templates
 & (Join-Path $root 'packaging/build-desktop.ps1') -Destination (Join-Path $out '02-Masaustu-Istemcisi')
 # Offline integrity manifest, generated after smoke data has been removed.
 $revision = (git -C $root rev-parse HEAD).Trim()
@@ -58,7 +61,7 @@ foreach ($component in @(@{Folder='01-Market-Yerel-Sunucusu';Role='local';Schema
   $relative=$file.FullName.Substring($folder.Length+1).Replace('\','/')
   $hashes[$relative]=(Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
  }
- @{role=$component.Role;schema=$component.Schema;posEvidence=$(if($component.Role -eq 'local'){1}else{0});passwordAuth=$(if($component.Role -eq 'local'){1}else{0});revision=$revision;files=$hashes} | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $folder 'sahin-payload.json') -Encoding UTF8
+ @{role=$component.Role;schema=$component.Schema;posEvidence=$(if($component.Role -eq 'local'){1}else{0});passwordAuth=$(if($component.Role -eq 'local'){2}else{0});revision=$revision;files=$hashes} | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $folder 'sahin-payload.json') -Encoding UTF8
 }
 # Separate visual installer; it installs the existing folder payloads, not a self-extracting EXE.
 $installer = Join-Path $out 'SahinKurulum.exe'
@@ -74,8 +77,6 @@ if ($env:GITHUB_ACTIONS -eq 'true') {
  & (Join-Path $root 'packaging/test-standard-user.ps1') -Installer $installer
 }
 Write-Host 'SAHIN_INSTALLER_CHECK_OK'
-New-Item (Join-Path $out '10-Gelistirici-Kaynak-Kodlari') -ItemType Directory -Force | Out-Null
-foreach ($name in @('packages','apps','assets','tests','scripts','docs','packaging','delivery','README.md')) { Copy-Item (Join-Path $root $name) (Join-Path $out '10-Gelistirici-Kaynak-Kodlari') -Recurse -Force }
 # A human-readable, immutable build identity at the delivery root.
 @("SAHIN MARKET — Windows x64", "Revision: $revision", "Channel: develop / pilot", "Node: $(& $node --version)", "Three independent folder payloads; run SahinKurulum.exe", "Publisher signing and retailer acceptance are not included.") | Set-Content (Join-Path $out 'SURUM-BILGISI.txt') -Encoding UTF8
 Compress-Archive -Path $out -DestinationPath (Join-Path $root 'dist/SAHIN-MARKET-Windows-x64.zip') -Force

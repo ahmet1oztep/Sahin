@@ -27,9 +27,10 @@ function allowedNavigation(value, origin) {
 
 function credentials(value) {
   if (!value || typeof value.actor !== "string" || typeof value.token !== "string" ||
-      !/^[A-Za-z0-9_-]{1,64}$/.test(value.actor) || !/^[\x20-\x7e]{12,256}$/.test(value.token))
+      !value.actor.trim() || value.actor.trim().length > 112 || /[\p{C}:]/u.test(value.actor) ||
+      !/^(?:[0-9]{6}|[\x20-\x7e]{12,256})$/.test(value.token))
     throw Error("INVALID_CREDENTIALS");
-  return { actor: value.actor, token: value.token };
+  return { actor: value.actor.trim().normalize("NFC"), token: value.token };
 }
 
 module.exports = { connectionOrigin, allowedRequest, allowedNavigation, credentials };

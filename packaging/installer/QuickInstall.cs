@@ -37,14 +37,14 @@ internal static class QuickInstall {
         var incoming=PayloadManifest.Read(Path.Combine(package,InstallFiles.Source(role)),role,false);
         if(current.revision!=incoming.revision)UpdateManager.Apply(package,target,role,false,true);
     }
-    internal static void Prepare(string package,string root,string name,string actor,string password,int port=8781){
+    internal static void Prepare(string package,string root,string name,string actor,string password,int port=8781,object[] personnel=null,bool training=false){
         bool first;
         using(var mutex=OpenMutex(out first)){
             if(!first)throw new IOException("CLOSE_DESKTOP_FIRST");
-            try{PrepareLocked(package,root,name,actor,password,port);}finally{mutex.ReleaseMutex();}
+            try{PrepareLocked(package,root,name,actor,password,port,personnel,training);}finally{mutex.ReleaseMutex();}
         }
     }
-    static void PrepareLocked(string package,string root,string name,string actor,string password,int port){
+    static void PrepareLocked(string package,string root,string name,string actor,string password,int port,object[] personnel,bool training){
         Directory.CreateDirectory(root);
         InstallFiles.ValidateTree(root);
         EnsureComponent(package,Local(root),"local");
@@ -52,9 +52,10 @@ internal static class QuickInstall {
         if(!Configured(root)){
             if(Directory.Exists(Path.Combine(Local(root),"data")))throw new IOException("DATA_DIRECTORY_EXISTS");
             var plan=new Dictionary<string,object>{
-                {"store",new{id="market01",name=name,timezone="Europe/Berlin"}},
-                {"host","127.0.0.1"},{"port",port.ToString()},{"ownerId",actor},{"ownerPassword",password},
-                {"posId","pos-terminal"},{"sourceId","pos-source"}
+                {"store",new{id=training?"training-market":"market01",name=name,timezone="Europe/Berlin"}},
+                {"host","127.0.0.1"},{"port",port.ToString()},{"ownerId","owner"},{"ownerName",actor},{"ownerPin",password},
+                {"personnel",personnel??new object[0]},{"register",true},
+                {"posId","pos-terminal"},{"sourceId","pos-source"},{"training",training},{"allocationMode",training?"shelf_and_unallocated":"shelf_only"}
             };
             Provisioning.Create(Local(root),"local",plan);
         }
@@ -135,13 +136,23 @@ internal static class QuickInstall {
         try{if(!process.HasExited){File.WriteAllText(stop,"stop");if(!process.WaitForExit(25000)){process.Kill();process.WaitForExit(5000);}}}
         finally{process.Dispose();if(File.Exists(stop))File.Delete(stop);}
     }
-    internal static void Open(string root){
+    internal static void OpenTraining(string package){
+        string root=Path.Combine(Path.GetTempPath(),"SahinMarket-Training-"+Guid.NewGuid().ToString("N"));
+        try {
+            Prepare(package,root,"Deneme marketi / Schulungsfiliale","Deneme", "012345",18793,training:true);
+            MessageBox.Show("Giriş / Anmeldung: Deneme\nPIN: 012345","ŞahinMarket");
+            Open(root,true);
+        } finally {
+            if(Directory.Exists(root)){InstallFiles.ValidateTree(root);Directory.Delete(root,true);}
+        }
+    }
+    internal static void Open(string root,bool training=false){
         bool first;
         using(var mutex=OpenMutex(out first)){
             if(!first){MessageBox.Show("Şahin zaten açık. / Sahin ist bereits geöffnet.","Şahin");return;}
             Process server=null;
             try{
-                if(ProfessionalExists())throw new IOException("QUICK_PROFESSIONAL_EXISTS");
+                if(!training&&ProfessionalExists())throw new IOException("QUICK_PROFESSIONAL_EXISTS");
                 server=Start(root);
                 string client=Client(root);
                 if(!InstallFiles.OwnedInstall(client,"client"))throw new IOException("PACKAGE_INCOMPLETE");

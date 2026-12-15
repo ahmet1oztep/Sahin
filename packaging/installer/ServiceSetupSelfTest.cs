@@ -44,12 +44,12 @@ internal static class ServiceSetupSelfTest {
                 UpdateManager.Stop(target,role);
                 if(role=="local"){
                     UpdateManager.Apply(package,target,role,false);
-                    Provisioning.Create(target,role,new Dictionary<string,object>{{"actorId","owner"},{"password","Upgrade-pass-123!"}},null,"owner-password-bridge.mjs");
+                    Provisioning.Create(target,role,new Dictionary<string,object>{{"actorId","owner"},{"password","628401"}},null,"owner-password-bridge.mjs");
                     ServiceSetup.Run(target,role,new string[0]);
                     if(ServiceSetup.Health(target,role,"")!="HEALTH_OK"||File.ReadAllText(marker)!="preserved")throw new IOException("SCM_UPGRADE_TEST_FAILED");
                     var req=(System.Net.HttpWebRequest)System.Net.WebRequest.Create("http://127.0.0.1:18781/app?screen=personnel");
                     req.Proxy=null;req.Timeout=10000;
-                    req.Headers["Authorization"]="Basic "+Convert.ToBase64String(System.Text.Encoding.ASCII.GetBytes("owner:Upgrade-pass-123!"));
+                    req.Headers["Authorization"]="Basic "+Convert.ToBase64String(System.Text.Encoding.ASCII.GetBytes("owner:628401"));
                     using(var response=(System.Net.HttpWebResponse)req.GetResponse())using(var reader=new StreamReader(response.GetResponseStream()))
                         if(!reader.ReadToEnd().Contains("Personel yönetimi"))throw new IOException("SCM_UPGRADE_LOGIN_TEST_FAILED");
                     UpdateManager.Stop(target,role);

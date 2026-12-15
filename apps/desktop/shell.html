@@ -29,8 +29,8 @@
       <p id="intro">Kurulu Şahin yerel sunucusunun adresini ve personel bilgilerini gir.</p>
       <form id="connect-form">
         <details><summary>Bağlantı ayarları / Verbindung</summary><label><span id="address-label">Sunucu adresi</span><input id="address" type="url" value="http://127.0.0.1:8781" required autocomplete="off" maxlength="2048"></label></details>
-        <label><span id="actor-label">Personel kodu</span><input id="actor" required autocomplete="username" maxlength="64"></label>
-        <label><span id="token-label">Parola</span><input id="token" type="password" required autocomplete="off" maxlength="256"></label>
+        <label><span id="actor-label">Personel adı</span><input id="actor" required autocomplete="username" maxlength="112"></label>
+        <label><span id="token-label">PIN</span><input id="token" type="password" required autocomplete="off" maxlength="256"></label>
         <label><span id="lang-label">Dil / Sprache</span><select id="language"><option value="tr">Türkçe</option><option value="de">Deutsch</option></select></label>
         <button id="connect" type="submit">Bağlan</button>
         <p id="feedback" role="status" aria-live="polite"></p>

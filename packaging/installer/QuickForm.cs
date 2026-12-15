@@ -6,16 +6,19 @@ using System.Threading.Tasks;
 
 internal sealed class QuickForm:Form {
     readonly string package;
+    PersonnelFields personnel;
+    readonly Button generate=new Button{AutoSize=true};
     readonly TextBox name=new TextBox(),actor=new TextBox(),password=new TextBox(),confirm=new TextBox();
     readonly ComboBox language=new ComboBox();
     readonly Label headline=new Label(),description=new Label(),status=new Label();
     readonly Label nameLabel=new Label(),actorLabel=new Label(),passwordLabel=new Label(),confirmLabel=new Label();
-    readonly Button install=new Button(),professional=new Button();
+    readonly Button install=new Button(),professional=new Button(),training=new Button{AutoSize=true};
     readonly FlowLayoutPanel fields=new FlowLayoutPanel();
     bool busy;
     string T(string a,string b){return language.SelectedIndex==1?b:a;}
     internal bool OpenQuick {get;private set;}
     internal bool Professional {get;private set;}
+    internal bool Training {get;private set;}
     internal QuickForm(string package){
         this.package=package;Text="Şahin Market";StartPosition=FormStartPosition.CenterScreen;
         Size=new Size(570,550);MinimumSize=new Size(510,470);Font=new Font("Segoe UI",11);
@@ -26,12 +29,15 @@ internal sealed class QuickForm:Form {
         status.AutoSize=true;status.MaximumSize=new Size(465,0);
         fields.AutoSize=true;fields.FlowDirection=FlowDirection.TopDown;fields.WrapContents=false;
         Add(nameLabel,name);Add(actorLabel,actor);Add(passwordLabel,password);Add(confirmLabel,confirm);
-        actor.Text="owner";name.MaxLength=100;actor.MaxLength=64;password.MaxLength=confirm.MaxLength=128;
+        actor.Text="";name.MaxLength=100;actor.MaxLength=100;password.MaxLength=confirm.MaxLength=6;
+        generate.Click+=delegate{password.Text=confirm.Text=PersonnelFields.NewPin();};
+        fields.Controls.Add(generate);
         password.UseSystemPasswordChar=confirm.UseSystemPasswordChar=true;
         install.AutoSize=professional.AutoSize=true;install.Height=40;
-        layout.Controls.Add(language);layout.Controls.Add(headline);layout.Controls.Add(description);layout.Controls.Add(fields);layout.Controls.Add(install);layout.Controls.Add(professional);layout.Controls.Add(status);
+        layout.Controls.Add(language);layout.Controls.Add(headline);layout.Controls.Add(description);layout.Controls.Add(fields);layout.Controls.Add(install);layout.Controls.Add(professional);layout.Controls.Add(training);layout.Controls.Add(status);
         Controls.Add(layout);AcceptButton=install;
         language.SelectedIndexChanged+=delegate{Translate();};
+        training.Click+=delegate{if(!busy){Training=true;Close();}};
         professional.Click+=delegate{Professional=true;Close();};
         install.Click+=async delegate{await Install();};
         FormClosing+=delegate(object sender,FormClosingEventArgs e){if(busy)e.Cancel=true;};
@@ -42,10 +48,13 @@ internal sealed class QuickForm:Form {
         bool existing=QuickInstall.Configured(QuickInstall.Root),professionalExists=QuickInstall.ProfessionalExists();
         headline.Text=T("Şahin'e hoş geldiniz","Willkommen bei Sahin");
         description.Text=professionalExists?T("Mevcut market sunucunuz korunuyor. Yönetici kurulumu ile güncelleyebilir veya mevcut personel uygulamasını açabilirsiniz.","Ihr bestehender Filialserver bleibt erhalten. Über die professionelle Einrichtung aktualisieren oder den vorhandenen Arbeitsplatz öffnen."):existing?T("Marketiniz hazır. Yeni paket varsa veriler korunarak güncellenir.","Ihre Filiale ist bereit. Neue Pakete aktualisieren die Anwendung ohne Datenverlust."):T("Marketinizi kurun. Windows yönetici izni gerekmez.","Filiale einrichten. Keine Windows-Administratorrechte erforderlich.");
-        nameLabel.Text=T("Market adı","Filialname");actorLabel.Text=T("Yönetici kullanıcı adı","Benutzername der Leitung");
-        passwordLabel.Text=T("Parola (en az 12 karakter)","Passwort (mindestens 12 Zeichen)");confirmLabel.Text=T("Parola tekrar","Passwort wiederholen");
+        nameLabel.Text=T("Market ve şube adı","Markt- und Filialname");actorLabel.Text=T("Yöneticinin adı","Name der Leitung");
+        passwordLabel.Text=T("PIN (6 rakam)","PIN (6 Ziffern)");confirmLabel.Text=T("PIN tekrar","PIN wiederholen");
+        generate.Text=T("PIN üret","PIN erzeugen");
+        if(personnel==null){personnel=new PersonnelFields(language.SelectedIndex==1);fields.Controls.Add(personnel);}
         fields.Visible=!existing&&!professionalExists;
         install.Text=professionalExists?T("Mevcut kurulumu aç","Bestehende Installation öffnen"):existing?T("Güncelle ve aç","Aktualisieren und öffnen"):T("Kur ve başlat","Installieren und starten");
+        training.Text=T("Deneme marketini aç","Schulungsfiliale öffnen");
         professional.Text=T("Profesyonel sunucu / mevcut kurulumu güncelle","Professioneller Server / Installation aktualisieren");
     }
     async Task Install(){
@@ -54,15 +63,18 @@ internal sealed class QuickForm:Form {
         bool existing=QuickInstall.Configured(QuickInstall.Root);
         string n=name.Text.Trim(),a=actor.Text.Trim(),p=password.Text;
         if(!existing){
-            if(n.Length==0||!System.Text.RegularExpressions.Regex.IsMatch(a,"^[A-Za-z0-9_-]{1,64}$")||a=="demo"||a=="pos-terminal"){
+            if(n.Length==0||a.Length==0||a.Contains(":")){
                 status.Text=T("Market adı ve kullanıcı adını kontrol edin.","Filialname und Benutzername prüfen.");return;}
-            if(p.Length<12||p!=confirm.Text||!System.Text.RegularExpressions.Regex.IsMatch(p,@"^[\x20-\x7e]{12,128}$")){
-                status.Text=T("En az 12 karakterli eşleşen parola girin (ASCII karakterler).","Übereinstimmendes Passwort mit mindestens 12 ASCII-Zeichen eingeben.");return;}
+            if(!PersonnelFields.ValidPin(p)||p!=confirm.Text){
+                status.Text=T("Eşleşen altı haneli PIN girin.","Übereinstimmende sechsstellige PIN eingeben.");return;}
         }
+        object[] roster;
+        try{roster=existing?null:personnel.ReadPlan();}
+        catch(ArgumentException ex){status.Text=SetupMessages.Explain(ex.Message,language.SelectedIndex==1);return;}
         busy=true;install.Enabled=professional.Enabled=fields.Enabled=language.Enabled=false;
         status.Text=T("Market hazırlanıyor…","Filiale wird vorbereitet…");
         try{
-            await Task.Run(delegate{QuickInstall.Prepare(package,QuickInstall.Root,n,a,p);});
+            await Task.Run(delegate{QuickInstall.Prepare(package,QuickInstall.Root,n,a,p,personnel:roster);});
             QuickInstall.Shortcut(QuickInstall.Root);
             password.Clear();confirm.Clear();OpenQuick=true;
         }catch(Exception ex){status.Text=SetupMessages.Explain(ex.Message,language.SelectedIndex==1);}

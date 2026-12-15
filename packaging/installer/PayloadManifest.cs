@@ -20,7 +20,7 @@ internal sealed class PayloadManifest {
             .Deserialize<PayloadManifest>(File.ReadAllText(Path.Combine(root,Name)));
         if(manifest==null||manifest.role!=role||manifest.files==null||manifest.files.Count==0||
            !System.Text.RegularExpressions.Regex.IsMatch(manifest.revision??"","^[a-f0-9]{40}$")||
-           manifest.schema!=(role=="client"?0:2)||manifest.posEvidence<0||manifest.posEvidence>1||manifest.passwordAuth<0||manifest.passwordAuth>1)throw new IOException("INVALID_PAYLOAD_MANIFEST");
+           manifest.schema!=(role=="client"?0:2)||manifest.posEvidence<0||manifest.posEvidence>1||manifest.passwordAuth<0||manifest.passwordAuth>2)throw new IOException("INVALID_PAYLOAD_MANIFEST");
         if(!verifyFiles)return manifest;
         var expected=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach(var pair in manifest.files) {

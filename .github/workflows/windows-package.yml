@@ -16,7 +16,7 @@ jobs:
         with:
           node-version: '22'
       - run: node scripts/check-architecture.mjs
-      - run: node --test tests/runtime.test.mjs tests/update-check.test.mjs tests/commercial-evidence.test.mjs tests/desktop.test.mjs tests/setup-plan.test.mjs tests/release-safety.test.mjs tests/personnel.test.mjs
+      - run: node --test tests/runtime.test.mjs tests/update-check.test.mjs tests/commercial-evidence.test.mjs tests/desktop.test.mjs tests/setup-plan.test.mjs tests/release-safety.test.mjs tests/personnel.test.mjs tests/register.test.mjs
       - shell: pwsh
         run: ./packaging/build-windows.ps1
       - uses: actions/upload-artifact@v4

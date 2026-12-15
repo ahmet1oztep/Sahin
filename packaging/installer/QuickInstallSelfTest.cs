@@ -8,7 +8,7 @@ internal static class QuickInstallSelfTest {
         string root=Path.Combine(parent??Path.GetTempPath(),"sahin-quick-"+Guid.NewGuid().ToString("N"));
         Process server=null;
         try{
-            QuickInstall.Prepare(package,root,"Quick Test","owner","Test-password-123!",18791);
+            QuickInstall.Prepare(package,root,"Quick Test","owner","483025",18791);
             string marker=Path.Combine(QuickInstall.Local(root),"data","preserve.txt");File.WriteAllText(marker,"preserved");
             // Force an actual same-schema code update on the isolated local component.
             string manifest=Path.Combine(QuickInstall.Local(root),PayloadManifest.Name);
@@ -18,7 +18,7 @@ internal static class QuickInstallSelfTest {
             if(PayloadManifest.Read(QuickInstall.Local(root),"local",false,true).revision!=old.revision||File.ReadAllText(marker)!="preserved")throw new IOException("QUICK_UPDATE_TEST_FAILED");
             server=QuickInstall.Start(root);
             var req=(HttpWebRequest)WebRequest.Create("http://127.0.0.1:18791/app?screen=personnel");
-            req.Proxy=null;req.Timeout=10000;req.Headers["Authorization"]="Basic "+Convert.ToBase64String(Encoding.ASCII.GetBytes("owner:Test-password-123!"));
+            req.Proxy=null;req.Timeout=10000;req.Headers["Authorization"]="Basic "+Convert.ToBase64String(Encoding.ASCII.GetBytes("owner:483025"));
             using(var response=(HttpWebResponse)req.GetResponse())using(var reader=new StreamReader(response.GetResponseStream()))
                 if(!reader.ReadToEnd().Contains("Personel yönetimi"))throw new IOException("QUICK_LOGIN_TEST_FAILED");
             QuickInstall.Stop(root,server);server=null;
