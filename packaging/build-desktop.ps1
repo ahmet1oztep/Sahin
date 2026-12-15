@@ -6,15 +6,24 @@ $source = Join-Path $root 'apps/desktop'
 $work = Join-Path ([IO.Path]::GetTempPath()) ('sahin-electron-'+[guid]::NewGuid())
 try {
  New-Item $work -ItemType Directory | Out-Null
- Copy-Item (Join-Path $source 'package.json') $work
- Push-Location $work
- try {
-  & npm.cmd install --no-audit --no-fund --include=dev
-  if ($LASTEXITCODE -ne 0) { throw 'Electron dependency installation failed' }
- } finally { Pop-Location }
- $distribution = Join-Path $work 'node_modules/electron/dist'
+ # Download the exact official binary archive, rather than relying on npm lifecycle scripts.
+ $manifest = Get-Content (Join-Path $source 'package.json') -Raw | ConvertFrom-Json
+ $version = $manifest.devDependencies.electron
+ if ($version -notmatch '^\d+\.\d+\.\d+$') { throw 'Electron version must be pinned' }
+ $filename = "electron-v$version-win32-x64.zip"
+ $release = "https://github.com/electron/electron/releases/download/v$version"
+ $archive = Join-Path $work $filename
+ $checksums = Join-Path $work 'SHASUMS256.txt'
+ Invoke-WebRequest -Uri "$release/SHASUMS256.txt" -OutFile $checksums
+ Invoke-WebRequest -Uri "$release/$filename" -OutFile $archive
+ $pattern = '^([a-fA-F0-9]{64})\s+\*?'+[regex]::Escape($filename)+'\s*$'
+ $matching = @(Get-Content $checksums | Where-Object { $_ -match $pattern })
+ if ($matching.Count -ne 1 -or $matching[0] -notmatch $pattern) { throw 'Electron checksum missing' }
+ $expected = $Matches[1]
+ if ((Get-FileHash $archive -Algorithm SHA256).Hash -ne $expected) { throw 'Electron checksum mismatch' }
  New-Item $Destination -ItemType Directory -Force | Out-Null
- Copy-Item (Join-Path $distribution '*') $Destination -Recurse -Force
+ Expand-Archive -LiteralPath $archive -DestinationPath $Destination -Force
+ if (!(Test-Path (Join-Path $Destination 'electron.exe'))) { throw 'Electron executable missing' }
  Rename-Item (Join-Path $Destination 'electron.exe') 'Sahin.exe'
  $app = Join-Path $Destination 'resources/app'
  New-Item $app -ItemType Directory -Force | Out-Null

@@ -30,3 +30,5 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 #feedback { margin: 0; min-height: 20px; }
 @media (max-width: 480px) { .product { display: none; } .titlebar button { width: 38px; padding: 9px; } .brand { padding: 0 8px; } main { padding: 12px; } }
 @media (max-width: 340px) { .brand strong { font-size: 12px; } #status-dot { display: none; } .titlebar button { width: 32px; } }
+
+main[hidden] { display: none; }
