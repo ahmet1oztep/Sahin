@@ -92,3 +92,35 @@ test("standard POS adapter ignores cancelled basket and returns by external docu
  assert.equal(importPosDocument(db,{...ret,id:"R2"},ctx).reason,"return_exceeds_sale");
  }finally{db.close();}
 });
+
+import { recordCount,decideCount } from "../packages/storage/count-service.mjs";
+test("a count after external sale blocks blind retry and late application",()=>{
+ const db=fixture();try{
+ const event={...req,lines:[{...req.lines[0],quantity:12}]};
+ const p=ingestPosEvent(db,event);assert.equal(p.status,"review");
+ recordCount(db,{id:"cut",actorId:"w",lotId:"b",scope:"unallocated",physical:3,expectedVersion:2,at:"2026-12-15T10:01:00Z"});
+ decideCount(db,{countId:"cut",actorId:"m",decision:"approved",reasonCode:"count_difference",at:"2026-12-15T10:02:00Z"});
+ const before=qty(db,"b");
+ assert.equal(retryPosReview(db,{id:"cutretry",eventId:p.eventId,actorId:"m",expectedRevision:0,at:"2026-12-15T10:03:00Z"}).reason,"count_cutoff_review");
+ assert.equal(qty(db,"b"),before);
+ assert.equal(ingestPosEvent(db,{...req,externalId:"late",at:"2026-12-15T10:03:00Z"}).reason,"count_cutoff_review");
+ }finally{db.close();}
+});
+test("return preceding original sale is retained for review",()=>{
+ const db=fixture();try{
+ ingestPosEvent(db,{...req,lines:[{...req.lines[0],quantity:1,batchCode:"A"}]});
+ const a=db.prepare("SELECT id FROM pos_allocations").get();
+ const result=ingestPosEvent(db,{...req,externalId:"early",kind:"return",occurredAt:"2026-12-15T09:59:00Z",lines:[{lineRef:"1",allocationId:a.id,batchCode:"A",quantity:1}]});
+ assert.equal(result.reason,"return_before_sale");assert.equal(qty(db,"a"),4);
+ }finally{db.close();}
+});
+test("malformed finalized document retains rejection without raw private payload",()=>{
+ const db=fixture();try{
+ const ctx={actorId:"c",storeId:"s",sourceId:"pos1",at};
+ const doc={id:"bad",sequence:1,status:"finalized",kind:"sale",occurredAt:at,lines:[{id:"x",barcode:"4006381333931",quantity:0,customer:"secret"}]};
+ assert.equal(importPosDocument(db,doc,ctx).status,"rejected");
+ const rejection=db.prepare("SELECT * FROM pos_rejections").get();
+ assert.equal(rejection.sequence,1);assert.equal(rejection.reason_code,"INVALID_POS_LINE");
+ assert.equal(JSON.stringify(rejection).includes("secret"),false);assert.equal(qty(db,"a"),5);
+ }finally{db.close();}
+});

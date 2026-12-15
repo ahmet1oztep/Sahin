@@ -2,6 +2,7 @@
 import { randomUUID } from "node:crypto";
 import { businessDay } from "./db-helpers.mjs";
 import { resolveProduct,allocateSale,PosReview } from "../domain/pos.mjs";
+import { requireNoCountOverlap } from "./pos-count-guard.mjs";
 import { markBatchUncertain } from "./pos-integrity.mjs";
 import { adjustLocation,unallocated } from "./locations.mjs";
 function sale(db,ctx,lines){
@@ -45,7 +46,8 @@ export function applyPosMovements(db,{ctx,payload,timezone}){
  db.exec("SAVEPOINT pos_apply");
  try{
   if(Date.parse(payload.occurredAt)>Date.parse(ctx.at)||businessDay(payload.occurredAt,timezone)!==ctx.asOf)throw new PosReview("event_time_review");
-  if(payload.kind==="sale")sale(db,ctx,payload.lines);else returns(db,{...ctx,occurredAt:payload.occurredAt},payload.lines);
+  requireNoCountOverlap(db,{storeId:ctx.storeId,occurredAt:payload.occurredAt,at:ctx.at});
+   if(payload.kind==="sale")sale(db,ctx,payload.lines);else returns(db,{...ctx,occurredAt:payload.occurredAt},payload.lines);
   db.exec("RELEASE pos_apply");
  }catch(e){
   db.exec("ROLLBACK TO pos_apply; RELEASE pos_apply");

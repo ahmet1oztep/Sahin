@@ -15,3 +15,8 @@ CREATE TRIGGER batch_verifications_no_update BEFORE UPDATE ON batch_verification
 CREATE TRIGGER batch_verifications_no_delete BEFORE DELETE ON batch_verifications BEGIN SELECT RAISE(ABORT,'immutable evidence'); END;
 CREATE TRIGGER stock_export_revisions_no_update BEFORE UPDATE ON stock_export_revisions BEGIN SELECT RAISE(ABORT,'immutable evidence'); END;
 CREATE TRIGGER stock_export_revisions_no_delete BEFORE DELETE ON stock_export_revisions BEGIN SELECT RAISE(ABORT,'immutable evidence'); END;
+
+-- Malformed finalized documents are retained as minimal, non-sensitive rejection evidence.
+CREATE TABLE pos_rejections(id TEXT PRIMARY KEY,store_id TEXT NOT NULL REFERENCES stores(id),source_id TEXT NOT NULL,external_ref TEXT,sequence INTEGER,reason_code TEXT NOT NULL,actor_id TEXT NOT NULL REFERENCES staff(id),at_utc TEXT NOT NULL);
+CREATE TRIGGER pos_rejection_no_update BEFORE UPDATE ON pos_rejections BEGIN SELECT RAISE(ABORT,'immutable rejection'); END;
+CREATE TRIGGER pos_rejection_no_delete BEFORE DELETE ON pos_rejections BEGIN SELECT RAISE(ABORT,'immutable rejection'); END;

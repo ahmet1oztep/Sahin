@@ -27,6 +27,8 @@ export function feedReadiness(db,storeId,at){
  if(age<0||age>=MAX_FEED_AGE_MS)return {ready:false,reason:"stale_checkpoint",validUntil:null};
  const s=db.prepare("SELECT COUNT(*) n,COALESCE(MAX(seq),0) max FROM pos_sequence WHERE store_id=? AND source_id=?").get(storeId,source.source_id);
  const missing=db.prepare("SELECT COUNT(*) n FROM pos_events e LEFT JOIN pos_sequence q ON q.event_id=e.id WHERE e.store_id=? AND (q.event_id IS NULL OR e.source_id!=?)").get(storeId,source.source_id).n;
+ const rejected=db.prepare("SELECT COUNT(*) n FROM pos_rejections r WHERE r.store_id=? AND (r.source_id!=? OR r.sequence IS NULL OR r.reason_code='POS_EVENT_CONFLICT' OR NOT EXISTS(SELECT 1 FROM pos_sequence q JOIN pos_events e ON e.id=q.event_id WHERE q.store_id=r.store_id AND q.source_id=r.source_id AND q.seq=r.sequence AND e.external_id=r.external_ref))").get(storeId,source.source_id).n;
+ if(rejected)return {ready:false,reason:"unresolved_rejected_document",validUntil:null};
  if(missing||s.n!==c.through_seq||s.max!==c.through_seq)return {ready:false,reason:"incomplete_sequence",validUntil:null};
  return {ready:true,reason:null,sourceId:source.source_id,throughSequence:c.through_seq,validUntil:new Date(Date.parse(c.checked_at)+MAX_FEED_AGE_MS).toISOString()};
 }
