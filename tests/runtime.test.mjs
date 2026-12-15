@@ -125,3 +125,20 @@ test("offline maintenance protects runtime lock, rotates staff credential, resto
   unlock();
  }finally{rmSync(root,{recursive:true,force:true});}
 });
+
+test("real browser hold resolution requires manager and explicit confirmation, POS status is honest",async()=>{
+ const db=new DatabaseSync(":memory:");loadSchema(db);
+ db.exec("INSERT INTO stores(id,name) VALUES('s','Store'); INSERT INTO products(id,gtin,name_de,name_tr,price_cents) VALUES('p','4006381333931','Milch','Süt',200); INSERT INTO staff(id,role) VALUES('w','warehouse'),('m','manager'); INSERT INTO staff_stores VALUES('w','s'),('m','s'); INSERT INTO lots(id,store_id,product_id,lot_code,date_kind) VALUES('l','s','p','A','NONE'); INSERT INTO stock_events(id,lot_id,kind,delta) VALUES('e','l','RECEIPT',12);");
+ const cfg={storeId:"s",credentials:[{kind:"staff",actorId:"w",token},{kind:"staff",actorId:"m",token:"m".repeat(64)}]},local=localServer(db,cfg);
+ try{
+  const a=await listen(local),auth=role=>"Basic "+Buffer.from(role+":"+(role==="m"?"m".repeat(64):token)).toString("base64"),post=(role,data)=>fetch(a+"/app?screen=disposition",{method:"POST",headers:{authorization:auth(role),origin:a,"content-type":"application/x-www-form-urlencoded"},body:new URLSearchParams(data)});
+  assert.equal((await post("w",{action:"warehouse.hold",id:"hold-1",lotId:"l",expectedVersion:2,quantity:4,reasonCode:"damage"})).status,200);
+  const action={action:"hold.dispose",id:"dispose-1",lotId:"l",holdId:"hold-1",expectedVersion:3,quantity:2,reasonCode:"damage",confirmed:"yes"};
+  assert.equal((await post("w",action)).status,403);
+  assert.equal((await post("m",{...action,confirmed:""})).status,400);
+  assert.equal((await post("m",action)).status,200);
+  assert.equal(db.prepare("SELECT qty FROM lots").get().qty,10);
+  assert.equal(db.prepare("SELECT qty FROM lot_held").get().qty,2);
+  const html=await (await fetch(a+"/app?screen=posStatus",{headers:{authorization:auth("m")}})).text();assert.match(html,/Hazır değil/);assert.match(html,/no_active_source/);
+ }finally{await close(local);db.close();}
+});

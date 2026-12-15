@@ -46,7 +46,7 @@ export function localServer(db,config){
    const [permission,run]=actions[input.action];requirePermission(actor,permission,storeId);
    const data=input.data??{};
    // IDs that infer store must be bound to this configured store before the service call.
-   for(const [key,table] of [["lotId","lots"],["receiptId","receipts"]]){
+   for(const [key,table] of [["lotId","lots"],["receiptId","receipts"],["campaignId","campaigns"]]){
     if(data[key]!=null&&!db.prepare("SELECT id FROM "+table+" WHERE id=? AND store_id=?").get(data[key],storeId))throw Error("FORBIDDEN");
    }
    return reply(res,200,run(db,{...data,actorId:actor.id,storeId,at}));

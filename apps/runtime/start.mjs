@@ -20,8 +20,8 @@ if(!existsSync(configPath)&&process.argv.includes("--demo")){
  const config=kind==="local"?{host:"127.0.0.1",port:8781,storeId:"demo",credentials:[{kind:"staff",actorId:"manager",token:randomBytes(32).toString("hex")},{kind:"staff",actorId:"warehouse",token:randomBytes(32).toString("hex")},{kind:"pos",actorId:"cashier",sourceId:"demo-pos",token:randomBytes(32).toString("hex")}],transfer:null}:{host:"127.0.0.1",port:8782,storeKeyEnvs:{demo:"SAHIN_STOCK_KEY"}};
  writeFileSync(configPath,JSON.stringify(config,null,2),{flag:"wx",mode:0o600});
 }
-const config=JSON.parse(readFileSync(configPath,"utf8"));
 const unlock=lockRuntime(dir);
+const config=JSON.parse(readFileSync(configPath,"utf8"));
 if(process.argv.includes("--maintenance")){try{await maintenanceWizard(kind,dir,config);}finally{unlock();}process.exit(0);}
 if(config.recoveryPending)throw Error("RECOVERY_PENDING");
 const db=openDatabase(resolve(dir,kind+".sqlite"),kind);
