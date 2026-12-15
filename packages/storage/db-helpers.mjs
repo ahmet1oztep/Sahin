@@ -1,6 +1,6 @@
 // Shared local transaction helpers / Ortak kayıt işlemleri.
 export function transaction(db, operation) {
-  db.exec("PRAGMA foreign_keys=ON");
+  db.exec("PRAGMA foreign_keys=ON; PRAGMA busy_timeout=3000");
   db.exec("BEGIN IMMEDIATE");
   try {
     const result = operation();

@@ -25,3 +25,5 @@ CREATE TRIGGER incident_scope_immutable BEFORE UPDATE OF store_id,receipt_id,sou
 CREATE TRIGGER correction_event_insert BEFORE INSERT ON stock_corrections WHEN NOT EXISTS(SELECT 1 FROM stock_events e JOIN stock_events o ON o.lot_id=e.lot_id WHERE e.id=NEW.event_id AND o.id=NEW.original_event_id AND e.kind='ADJUSTMENT') BEGIN SELECT RAISE(ABORT,'correction event mismatch'); END;
 CREATE TRIGGER correction_no_update BEFORE UPDATE ON stock_corrections BEGIN SELECT RAISE(ABORT,'immutable correction'); END;
 CREATE TRIGGER correction_no_delete BEFORE DELETE ON stock_corrections BEGIN SELECT RAISE(ABORT,'immutable correction'); END;
+
+CREATE TRIGGER correction_direction_limit BEFORE INSERT ON stock_corrections WHEN NOT EXISTS(SELECT 1 FROM stock_events e JOIN stock_events o ON o.id=NEW.original_event_id WHERE e.id=NEW.event_id AND e.delta*o.delta<0 AND ABS(e.delta)+COALESCE((SELECT SUM(ABS(x.delta)) FROM stock_corrections c JOIN stock_events x ON x.id=c.event_id WHERE c.original_event_id=o.id),0)<=ABS(o.delta)) BEGIN SELECT RAISE(ABORT,'invalid correction direction or amount'); END;

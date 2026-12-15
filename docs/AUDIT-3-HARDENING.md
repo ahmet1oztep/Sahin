@@ -1,0 +1,5 @@
+# Integrated warehouse audit follow-up
+- Unit confirmation required for CSV with no unit column, explicit carton conversion from catalog, no silent ambiguous mapping, native weight units not supported. Confirmation and source hash checked within receipt write transaction; same document with different source is a conflict.
+- New counts supersede open counts in the same scope; positive unexplained movements invalidate cached cost. Held stock can be counted, discrepancy requires separate quarantine reconciliation (no implicit release). Direct supplier return from hold uses the same receipt return cap.
+- Task revisions per actor and day, stale acknowledgement refused, closed-ready receipt task and configurable shelf target. Read snapshots for multi-query reads, busy timeout for local transactions.
+- File-backed two-connection workflow test (sequential interleaving, not concurrent stress). Actual POS, network, live auth, XLSX/PDF/EDI, weighed products and hold discrepancy settlement remain future work.
