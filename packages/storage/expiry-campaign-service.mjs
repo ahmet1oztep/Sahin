@@ -23,9 +23,8 @@ function context(db,r,action){
 function audit(db,r,actor,action,campaign){
  writeAudit(db,auditEvent({id:randomUUID(),actor,action,storeId:r.storeId,targetId:campaign.id,at:r.at,after:{status:campaign.status,discountPercent:campaign.percent,priceCents:campaign.discountedPriceCents},correlationId:campaign.id}));
 }
-export function prepareExpiryCampaign(db,r){
- return transaction(db,()=>{
-  const c=context(db,r,"campaign.propose");
+// Only called inside a write transaction with a current, authorized stock context.
+function prepareInTransaction(db,r,c){
   const prior=db.prepare("SELECT * FROM campaigns WHERE store_id=? AND lot_id=? AND status IN('pending','approved','published')").get(r.storeId,r.lotId);
   const days=requireDay(c.row.expiryDate)-requireDay(c.asOf);
   // Date-only offer policy, not a claim of demand forecast.
@@ -44,6 +43,50 @@ export function prepareExpiryCampaign(db,r){
   db.prepare("INSERT INTO campaigns(id,store_id,lot_id,percent,base_price_cents,discounted_price_cents,status,approval_mode,proposed_by,proposed_on,net_cost_cents,vat_basis_points,below_cost_acknowledged) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)").run(campaign.id,r.storeId,r.lotId,percent,campaign.basePriceCents,campaign.discountedPriceCents,campaign.status,campaign.approvalMode,c.actor.id,c.asOf,campaign.netCostCents,campaign.vatBasisPoints,campaign.belowCostAcknowledged?1:0);
   audit(db,r,c.actor,"campaign.propose",campaign);
   return campaign;
+}
+export function prepareExpiryCampaign(db,r){
+ return transaction(db,()=>prepareInTransaction(db,r,context(db,r,"campaign.propose")));
+}
+
+/**
+ * The automatic tick owns one synchronous write transaction and one stock snapshot.
+ * Preparing campaigns changes only campaign/audit/outbox tables, not the stock model.
+ * A savepoint preserves per-candidate atomicity for expected business refusals.
+ */
+export function prepareDueExpiryCampaigns(db,r,{afterLot=null,limit=100}={}){
+ if(!Number.isSafeInteger(limit)||limit<1||limit>100)throw Error("INVALID_BATCH_LIMIT");
+ return transaction(db,()=>{
+  requireClock(r.at);
+  const actor=actorFromDb(db,r.actorId);requirePermission(actor,"campaign.propose",r.storeId);
+  const store=db.prepare("SELECT timezone FROM stores WHERE id=?").get(r.storeId);
+  if(!store)throw Error("STORE_NOT_FOUND");
+  const asOf=businessDay(r.at,store.timezone);
+  const model=readStockModel(db,{storeId:r.storeId,asOf,at:r.at});
+  if(!model.publicationReady)return {prepared:0,skipped:0,nextCursor:null,inspected:0};
+  const cancelled=new Set(db.prepare("SELECT lot_id FROM campaigns WHERE store_id=? AND status='cancelled' AND proposed_on=?").all(r.storeId,asOf).map(c=>c.lot_id));
+  const active=new Map(db.prepare("SELECT lot_id,id FROM campaigns WHERE store_id=? AND status IN('pending','approved','published')").all(r.storeId).map(c=>[c.lot_id,c.id]));
+  const eligible=model.rows.filter(row=>row.offerEligible&&
+   (active.has(row.lotId)||!cancelled.has(row.lotId))&&
+   expiryDiscountSuggestion(requireDay(row.expiryDate)-requireDay(asOf),row.checkoutAvailable)!==null);
+  const start=afterLot===null?0:eligible.findIndex(row=>row.lotId.localeCompare(afterLot)>0);
+  const window=start<0?eligible.slice(0,limit):eligible.slice(start,start+limit);
+  let prepared=0,skipped=0;
+  for(const row of window){
+   const request={...r,lotId:row.lotId};
+   db.exec("SAVEPOINT campaign_candidate");
+   try{
+    const c={actor,row,...campaignContext(db,{row,storeId:r.storeId,asOf})};
+    const proposal=prepareInTransaction(db,request,c);
+    if(proposal.id!==active.get(row.lotId))prepared++;
+    db.exec("RELEASE campaign_candidate");
+   }catch(error){
+    db.exec("ROLLBACK TO campaign_candidate; RELEASE campaign_candidate");
+    if(!["LOT_INELIGIBLE","STOCK_NOT_READY","NO_EFFECTIVE_DISCOUNT","NO_EXPIRY_DISCOUNT"].includes(error.message))throw error;
+    skipped++;
+   }
+  }
+  const last=window.at(-1)?.lotId??null;
+  return {prepared,skipped,inspected:window.length,nextCursor:last&&last!==eligible.at(-1)?.lotId?last:null};
  });
 }
 function findCampaign(db,r){

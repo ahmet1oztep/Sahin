@@ -17,14 +17,15 @@ import { render as tasks } from './tasks.mjs';
 import { render as master } from './master.mjs';
 import { render as receipts } from './receipts.mjs';
 const screenRenderers={decisions,stock,count:stock,move:stock,hold:stock,disposition,posStatus:pos,campaigns,counts,tasks,master,receipts};
-export function renderApp(db,{actor,storeId,at,lang,screen,q,lot="",result,error,design,theme,recoveryPending}){
+export function renderApp(db,{actor,storeId,at,lang,screen,q,lot="",page=1,result,error,design,theme,recoveryPending}){
  const de=lang==="de",t=(a,b)=>de?b:a,name=r=>de?r.nameDe:r.nameTr;
  const permission=p=>can(actor,p,storeId),manager=permission("analytics.read"),warehouse=permission("stock.count");
  ({design,theme}=selection(design??(manager?"executive":warehouse?"focus":"compact"),theme??(manager?"obsidian":warehouse?"emerald":"midnight")));
  const store=db.prepare("SELECT name,timezone FROM stores WHERE id=?").get(storeId);if(!store)throw Error("STORE_NOT_FOUND");
- const model=readSnapshot(db,()=>readStockModel(db,{storeId,asOf:businessDay(at,store.timezone),at}));
  const screens=[...(manager?["decisions"]:warehouse&&permission("task.read")?["tasks"]:[]),"stock",...(permission("campaign.propose")?["campaigns"]:[]),...(permission("stock.adjust")?["counts"]:[]),...(permission("stock.count")?["count"]:[]),...(permission("stock.move")?["move"]:[]),...(permission("stock.hold")?["hold"]:[]),...(permission("stock.release")?["disposition"]:[]),...(permission("stock.receive")?["receipts"]:[]),...(permission("task.read")&&(manager||!warehouse)?["tasks"]:[]),...(permission("settings.manage")?["master"]:[]),...(permission("analytics.read")||permission("sale.record")?["posStatus"]:[])];
  screen=screens.includes(screen)?screen:screens[0];
+ // Manager decision projection owns its stock snapshot; avoid reading it twice.
+ const model=screen==="decisions"?null:readSnapshot(db,()=>readStockModel(db,{storeId,asOf:businessDay(at,store.timezone),at}));
  if(!lotScreens.has(screen))lot="";
  const labels={decisions:t("Bugünkü kararlar","Heutige Entscheidungen"),stock:t("Stok","Bestand"),campaigns:t("Kampanyalar","Aktionen"),counts:t("Sayım onayı","Zählfreigabe"),receipts:t("İrsaliyeler","Lieferscheine"),tasks:t("Görevler","Aufgaben"),count:t("Sayım","Zählung"),move:t("Raf hareketi","Umlagerung"),hold:t("Ayır / bloke et","Sperren"),master:t("Tanımlar","Stammdaten"),disposition:t("Fire / iade","Verlust / Rückgabe"),posStatus:t("Kasa bağlantısı","Kassenanbindung")};
  const url=(id,filter={})=>{
@@ -32,14 +33,15 @@ export function renderApp(db,{actor,storeId,at,lang,screen,q,lot="",result,error
   params.set("screen",id);
   if(filter.lot)params.set("lot",filter.lot);
   if(filter.q)params.set("q",filter.q);
+  if(Number.isSafeInteger(filter.page)&&filter.page>1)params.set("page",String(filter.page));
   return "/app?"+esc(params.toString());
  };
- const form=(action,hidden,fields,label)=>'<form method="post" action="'+url(screen,{q,lot})+'">'+field("action",action)+Object.entries(hidden).map(([k,v])=>field(k,v)).join("")+fields+'<button>'+label+'</button></form>';
+ const form=(action,hidden,fields,label)=>'<form method="post" action="'+url(screen,{q,lot,page})+'">'+field("action",action)+Object.entries(hidden).map(([k,v])=>field(k,v)).join("")+fields+'<button>'+label+'</button></form>';
  const search='<form method="get" action="/app">'+field("lang",lang)+field("screen",screen)+field("design",design)+field("theme",theme)+'<label class="scan-field"><span>'+t("Barkod okut veya ürün ara","Barcode scannen oder Artikel suchen")+'</span><input type="search" name="q" value="'+esc(q)+'" maxlength="256" autocomplete="off" spellcheck="false" placeholder="'+t("Ürün, barkod, parti","Artikel, Barcode, Charge")+'"></label><button>'+t("Ara","Suchen")+'</button></form>';
- const rows=visibleStockRows(model.rows,{q,lot});
+ const rows=model?visibleStockRows(model.rows,{q,lot}):[];
  const empty=t("Kayıt bulunamadı.","Keine Einträge vorhanden.");
  let content="";
- const context={actor,storeId,at,lang,screen,q,lot,result,model,rows,permission,manager,warehouse,de,t,name,form,search,empty,url};
+ const context={actor,storeId,at,lang,screen,q,lot,page,result,model,rows,permission,manager,warehouse,de,t,name,form,search,empty,url};
  const renderScreen=screenRenderers[screen];
  content=renderScreen(db,context);
  const title=manager?t("Market yönetimi","Warenwirtschaft"):warehouse?t("Depo","Lager"):t("Kasa stok sorgulama","Kassenbestandsabfrage");

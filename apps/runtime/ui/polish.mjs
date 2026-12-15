@@ -26,6 +26,7 @@ body[data-design=classic] .tile { box-shadow:none; border-radius:2px; }
 .table-wrap th { background:var(--subtle); font-weight:650; }
 .table-wrap tbody tr:hover { background:color-mix(in srgb,var(--accent) 5%,var(--surface)); }
 .priority-queue li { min-height:60px; }
+.page-nav { display:flex; align-items:center; justify-content:flex-end; flex-wrap:wrap; gap:10px; padding:12px 0 0; }
 .decision-grid { grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr)); }
 @media(max-width:700px) {
   header { position:relative; }

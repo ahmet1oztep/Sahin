@@ -1,11 +1,12 @@
 // stock: render one authorized workspace; all writes go through staff-actions.
+import { pageSlice,pageNavigation } from "./pagination.mjs";
 import { searchStock } from "./stock-focus.mjs";
 import { randomUUID } from "node:crypto";
 import { esc,money } from "./shell.mjs";
 import { field,select,input,table } from "./forms.mjs";
 import { warehouseStock } from "../../../packages/storage/warehouse-service.mjs";
 export function render(db,ctx){
- const {actor,storeId,at,lang,screen,q,lot,result,model,rows,permission,manager,warehouse,de,t,name,form,search,empty,url}=ctx;
+ const {actor,storeId,at,lang,screen,q,lot,result,model,rows,permission,manager,warehouse,de,t,name,form,search,empty,url,page=1}=ctx;
  let content="";
   const locs=warehouse||manager?db.prepare("SELECT code,kind FROM store_locations WHERE store_id=? AND active=1 ORDER BY code").all(storeId):[];
   const operations=r=>{
@@ -33,7 +34,8 @@ export function render(db,ctx){
   // Only one selected lot gets a write form; browsing is read-only.
   const action=r=>choose?'<a class="decision-link" href="'+url(screen,{lot:r.lotId})+'">'+t("Bu partiyi aç","Diese Charge öffnen")+'</a>':operations(r);
   const back=lot&&permission("task.read")?'<a class="decision-link" href="'+url("tasks")+'">'+t("Görevlere dön","Zurück zu Aufgaben")+'</a>':"";
-  content=focused+back+search+guidance+table([t("Ürün / parti","Artikel / Charge"),t("Tarih","Datum"),t("Fiziksel / kullanılabilir","Physisch / verfügbar"),t("Fiyat","Preis"),t("İşlem","Aktion")],rows.map(r=>'<tr><td><b>'+esc(name(r))+'</b><br><small>'+esc(r.batchCode)+' · '+esc(r.gtin??r.internalCode)+'</small></td><td>'+esc(r.dateKind)+' '+esc(r.expiryDate)+'</td><td>'+r.physical+' / '+r.available+'<br><small>'+t("Bloke","Gesperrt")+': '+r.held+'</small></td><td>'+money(r.priceCents,lang)+'</td><td>'+action(r)+'</td></tr>'));
+  const paging=pageSlice(rows,page);
+  content=focused+back+search+guidance+table([t("Ürün / parti","Artikel / Charge"),t("Tarih","Datum"),t("Fiziksel / kullanılabilir","Physisch / verfügbar"),t("Fiyat","Preis"),t("İşlem","Aktion")],paging.rows.map(r=>'<tr><td><b>'+esc(name(r))+'</b><br><small>'+esc(r.batchCode)+' · '+esc(r.gtin??r.internalCode)+'</small></td><td>'+esc(r.dateKind)+' '+esc(r.expiryDate)+'</td><td>'+r.physical+' / '+r.available+'<br><small>'+t("Bloke","Gesperrt")+': '+r.held+'</small></td><td>'+money(r.priceCents,lang)+'</td><td>'+action(r)+'</td></tr>'))+pageNavigation(paging,{url,screen,q,lot,t});
   if(!rows.length)content+='<p>'+empty+'</p>';
  return content;
 }

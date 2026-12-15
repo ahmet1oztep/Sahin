@@ -15,7 +15,7 @@ export async function localApp(req,res,db,config,u){
  if(!credential)return htmlReply(res,401,"Authentication required",{"WWW-Authenticate":'Basic realm="Sahin staff", charset="UTF-8"'});
  const actor=actorFromDb(db,credential.actorId),storeId=config.storeId;
  requirePermission(actor,"stock.read",storeId);
- const ctx={actor,storeId,recoveryPending:config.recoveryPending===true,at:new Date().toISOString(),lang:u.searchParams.get("lang")==="de"?"de":"tr",screen:u.searchParams.get("screen"),design:u.searchParams.get("design"),theme:u.searchParams.get("theme"),lot:(u.searchParams.get("lot")??"").slice(0,128),q:(u.searchParams.get("q")??"").slice(0,256)};
+ const ctx={actor,storeId,recoveryPending:config.recoveryPending===true,at:new Date().toISOString(),lang:u.searchParams.get("lang")==="de"?"de":"tr",screen:u.searchParams.get("screen"),design:u.searchParams.get("design"),theme:u.searchParams.get("theme"),page:Number(u.searchParams.get("page")??1),lot:(u.searchParams.get("lot")??"").slice(0,128),q:(u.searchParams.get("q")??"").slice(0,256)};
  if(req.method==="POST"){
   if(req.headers.origin!==origin)return htmlReply(res,403,"Forbidden");
   if(!req.headers["content-type"]?.startsWith("application/x-www-form-urlencoded"))return htmlReply(res,415,"Unsupported media type");

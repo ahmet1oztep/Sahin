@@ -1,8 +1,5 @@
 import { serveBrand } from "./ui/brand.mjs";
 import { staffUiScript } from "./ui/personalization.mjs";
-import { readStockModel } from "../../packages/storage/stock-read-model.mjs";
-import { expiryDiscountSuggestion } from "../../packages/core/expiry-discount.mjs";
-import { requireDay } from "../../packages/core/calendar.mjs";
 import { captureDailyWorkbook,deliverDailyWorkbook } from "./daily-workbook.mjs";
 import { readFileSync } from "node:fs";
 import { localApp } from "./local-app.mjs";
@@ -18,7 +15,7 @@ import { warehouseOperation,warehouseStock } from "../../packages/storage/wareho
 import { holdOperation } from "../../packages/storage/hold-service.mjs";
 import { importPosDocument } from "../../packages/storage/pos-adapter-service.mjs";
 import { recordPosCheckpoint,verifyBatch } from "../../packages/storage/pos-integrity.mjs";
-import { prepareExpiryCampaign,approveExpiryCampaign,confirmExpiryPrice,cancelExpiryCampaign } from "../../packages/storage/expiry-campaign-service.mjs";
+import { prepareDueExpiryCampaigns,prepareExpiryCampaign,approveExpiryCampaign,confirmExpiryPrice,cancelExpiryCampaign } from "../../packages/storage/expiry-campaign-service.mjs";
 import { queueStockTransfer,deliverLatestStock } from "../../packages/storage/stock-transfer-service.mjs";
 import { createStockHttpSender } from "../../packages/integration/stock-http.mjs";
 const actions={
@@ -87,29 +84,15 @@ export function startTransferLoop(db,config){
  const timer=setInterval(tick,60000);void tick();return ()=>{stopped=true;clearInterval(timer);};
 }
 
-export function prepareDueCampaigns(db,config,at){
+export function prepareDueCampaigns(db,config,at,afterLot=null){
  // Prepare only new candidates. Never invent a POS checkpoint, approve a loss or confirm a shelf price.
  const storeId=config.storeId,actorId=config.campaignActorId??config.transfer?.actorId??config.credentials?.find(c=>c.kind==="staff"&&can(actorFromDb(db,c.actorId),"campaign.propose",storeId))?.actorId;
  if(!actorId)return {prepared:0,skipped:0};
  const actor=actorFromDb(db,actorId);if(!can(actor,"campaign.propose",storeId))return {prepared:0,skipped:0};
- const store=db.prepare("SELECT timezone FROM stores WHERE id=?").get(storeId);
- if(!store)return {prepared:0,skipped:0};
- const asOf=businessDay(at,store.timezone),model=readStockModel(db,{storeId,asOf,at});
- if(!model.publicationReady)return {prepared:0,skipped:0};
- // A manual cancellation stays respected for this business day. An active proposal is
- // re-evaluated by the existing service, including yesterday's published price evidence.
- const cancelledToday=new Set(db.prepare("SELECT lot_id FROM campaigns WHERE store_id=? AND status='cancelled' AND proposed_on=?").all(storeId,asOf).map(c=>c.lot_id));
- const active=new Map(db.prepare("SELECT * FROM campaigns WHERE store_id=? AND status IN('pending','approved','published')").all(storeId).map(c=>[c.lot_id,c]));
- let prepared=0,skipped=0;
- for(const r of model.rows){
-  if(!r.offerEligible||(!active.has(r.lotId)&&cancelledToday.has(r.lotId))||expiryDiscountSuggestion(requireDay(r.expiryDate)-requireDay(asOf),r.checkoutAvailable)===null)continue;
-  if(prepared+skipped>=100)break;
-  try{const previous=active.get(r.lotId);const proposal=prepareExpiryCampaign(db,{actorId,storeId,lotId:r.lotId,at});if(proposal.id!==previous?.id)prepared++;}
-  catch(e){if(!["LOT_INELIGIBLE","STOCK_NOT_READY","NO_EFFECTIVE_DISCOUNT","NO_EXPIRY_DISCOUNT"].includes(e.message))throw e;skipped++;}
- }
- return {prepared,skipped};
+ return prepareDueExpiryCampaigns(db,{actorId,storeId,at},{afterLot});
 }
 export function startCampaignLoop(db,config){
- const tick=()=>{try{prepareDueCampaigns(db,config,new Date().toISOString());}catch{console.error("CAMPAIGN_PREPARATION_FAILED");}};
+ let cursor=null;
+ const tick=()=>{try{cursor=prepareDueCampaigns(db,config,new Date().toISOString(),cursor).nextCursor??null;}catch{console.error("CAMPAIGN_PREPARATION_FAILED");}};
  tick();const timer=setInterval(tick,60000);timer.unref();return ()=>clearInterval(timer);
 }

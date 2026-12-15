@@ -42,14 +42,23 @@ export function visibleStockRows(rows, { lot = "", q = "" } = {}) {
   return searchStock(rows, q).rows;
 }
 
-export function taskStockTarget(task, rows) {
+// Build once per page; avoid repeated linear scans for each task.
+export function stockTargetIndex(rows) {
+  const byLot=new Map(),byProduct=new Map();
+  for(const row of rows){
+    byLot.set(row.lotId,row);
+    if(!byProduct.has(row.productId))byProduct.set(row.productId,row);
+  }
+  return {byLot,byProduct};
+}
+export function taskStockTarget(task, rowsOrIndex) {
+  const index=Array.isArray(rowsOrIndex)?stockTargetIndex(rowsOrIndex):rowsOrIndex;
   if (["review_hold", "date_review", "expiry_check", "putaway"].includes(task.kind)) {
-    const row = rows.find(item => item.lotId === task.targetId);
+    const row = index.byLot.get(task.targetId);
     return row ? { row, lot: row.lotId } : {};
   }
   if (task.kind === "replenish") {
-    const row = rows.find(item => item.productId === task.productId);
-    // Replenishment is a product-level task: do not arbitrarily select a batch.
+    const row = index.byProduct.get(task.productId);
     return row ? { row, q: row.gtin ?? row.internalCode ?? "" } : {};
   }
   return {};
