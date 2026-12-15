@@ -44,3 +44,25 @@ test("unknown profile rolls back entire document",()=>{
   assert.equal(db.prepare("SELECT count(*) n FROM receipts").get().n,0);
  }finally{db.close();}
 });
+
+import { receiptReviewQueue } from "../packages/storage/receipt-observations.mjs";
+test("review evidence is durable, revisions invalidate old approvals",()=>{
+ const {db,at}=fixture();try{
+ const {receiptId}=createReceiptDraft(db,{actorId:"w",storeId:"s",supplierId:"sup",externalRef:"review",lines:[{productId:"p",quantity:12}],at});
+ const [line]=receiptSummary(db,{actorId:"w",receiptId}).lines;
+ const req={actorId:"w",receiptId,lineId:line.id,receiptVersion:1,lineVersion:1,at,observed:{barcode:"4006381333931",unit:"each",quantity:12,countedUnits:10,batchCode:"A",expiryDate:"2026-12-22",dateConfirmed:true}};
+ const one=postReceiptLine(db,req);
+ assert.equal(receiptSummary(db,{actorId:"w",receiptId}).lines[0].status,"review");
+ assert.equal(receiptReviewQueue(db,{actorId:"m",storeId:"s"})[0].observed.countedUnits,10);
+ assert.throws(()=>receiptReviewQueue(db,{actorId:"w",storeId:"s"}),/FORBIDDEN/);
+ const a=approveReceiptLine(db,{...req,actorId:"m",observationId:one.observationId});
+ assert.equal(approveReceiptLine(db,{...req,actorId:"m"}).approvalId,a.approvalId);
+ const next={...req,observed:{...req.observed,countedUnits:9}};
+ const two=postReceiptLine(db,next);
+ assert.notEqual(two.observationId,one.observationId);
+ assert.throws(()=>postReceiptLine(db,{...req,approvalId:a.approvalId}),/STALE_APPROVAL/);
+ const b=approveReceiptLine(db,{...next,actorId:"m",observationId:two.observationId});
+ assert.equal(postReceiptLine(db,{...next,approvalId:b.approvalId}).status,"posted");
+ assert.equal(db.prepare("SELECT qty FROM lots").get().qty,9);
+ }finally{db.close();}
+});

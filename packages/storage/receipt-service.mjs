@@ -6,7 +6,9 @@ import { planReceipt } from "../domain/receiving.mjs";
 import { auditEvent } from "../domain/audit.mjs";
 import { saveReceiptFindings, resolveReceiptFindings } from "./receipt-findings.mjs";
 
-import { transaction, actorFromDb, businessDay, writeAudit } from "./db-helpers.mjs";
+import { transaction, actorFromDb, businessDay, writeAudit, outbox } from "./db-helpers.mjs";
+
+import { latestObservation, saveObservation } from "./receipt-observations.mjs";
 
 function context(db, request) {
   const receipt = db.prepare("SELECT r.*,s.timezone FROM receipts r JOIN stores s ON s.id=r.store_id WHERE r.id=?").get(request.receiptId);
@@ -52,12 +54,17 @@ export function approveReceiptLine(db, request) {
     const plan=planReceipt(input);
     if(plan.status!=="awaiting_approval")throw Error("NOT_APPROVABLE");
     const {observed,expected}=input;
+    const observation=latestObservation(db,input.lineId);
+    if(!observation||observation.outcome!=="awaiting_approval"||observation.observed_json!==JSON.stringify(observed)||observation.receipt_version!==input.receiptVersion||observation.line_version!==input.lineVersion||businessDay(observation.at_utc,c.receipt.timezone)!==input.asOf)throw Error("OBSERVATION_REQUIRED");
+    if(request.observationId&&request.observationId!==observation.id)throw Error("STALE_OBSERVATION");
+    const previous=db.prepare("SELECT id FROM receipt_approvals WHERE observation_id=?").get(observation.id);
+    if(previous)return {approvalId:previous.id,quantity:plan.quantity,replayed:true};
     const snapshot={storeId:input.storeId,deliveryId:input.deliveryId,lineId:input.lineId,quantity:plan.quantity,
       declaredQuantity:plan.declaredQuantity,countedUnits:observed.countedUnits??null,codes:plan.findings.map(x=>x.code).sort().join(","),
       expiryDate:observed.expiryDate,batchCode:observed.batchCode,productId:expected.productId,dateKind:expected.dateKind,
       netCostCents:observed.netCostCents??null,receiptVersion:input.receiptVersion,lineVersion:input.lineVersion,approvedOn:input.asOf};
     const id=randomUUID();
-    db.prepare("INSERT INTO receipt_approvals(id,receipt_id,line_id,approved_by,receipt_version,line_version,approved_on,snapshot_json) VALUES(?,?,?,?,?,?,?,?)").run(id,c.receipt.id,c.line.id,c.actor.id,input.receiptVersion,input.lineVersion,input.asOf,JSON.stringify(snapshot));
+    db.prepare("INSERT INTO receipt_approvals(id,receipt_id,line_id,approved_by,receipt_version,line_version,approved_on,snapshot_json,observation_id) VALUES(?,?,?,?,?,?,?,?,?)").run(id,c.receipt.id,c.line.id,c.actor.id,input.receiptVersion,input.lineVersion,input.asOf,JSON.stringify(snapshot),observation.id);
     writeAudit(db,auditEvent({id:"approval:"+id,actor:c.actor,action:"receipt.approve",storeId:input.storeId,targetId:c.receipt.id,at:request.at,after:{quantity:plan.quantity,status:"approved"},correlationId:c.receipt.id}));
     return {approvalId:id,quantity:plan.quantity};
   });
@@ -78,13 +85,18 @@ export function postReceiptLine(db,request) {
     if(request.approvalId){
       const a=db.prepare("SELECT * FROM receipt_approvals WHERE id=? AND receipt_id=? AND line_id=?").get(request.approvalId,c.receipt.id,c.line.id);
       if(!a)throw Error("APPROVAL_NOT_FOUND");
+      const latest=latestObservation(db,c.line.id);
+      if(!latest||a.observation_id!==latest.id)throw Error("STALE_APPROVAL");
       approval={...JSON.parse(a.snapshot_json),actor:actorFromDb(db,a.approved_by),receiptVersion:a.receipt_version,lineVersion:a.line_version,approvedOn:a.approved_on};
     }
     const plan=planReceipt({...input,approval});
     if(plan.status!=="ready"){
+      const observation=saveObservation(db,{input,plan,at:request.at});
+      db.prepare("UPDATE receipt_lines SET status=? WHERE id=?").run(plan.status==="blocked"?"blocked":"review",c.line.id);
       saveReceiptFindings(db,{receipt:c.receipt,line:c.line,actor:c.actor,findings:plan.findings,status:plan.status,at:request.at});
-      return {status:plan.status,findings:plan.findings};
+      return {status:plan.status,findings:plan.findings,observationId:observation.id};
     }
+    saveObservation(db,{input,plan,at:request.at});
     const e=plan.event;
     let lot=db.prepare("SELECT * FROM lots WHERE store_id=? AND product_id=? AND lot_code=?").get(e.storeId,e.productId,e.batchCode);
     if(lot&&(lot.expiry_date!==e.expiryDate||lot.date_kind!==e.dateKind))throw Error("LOT_DATE_CONFLICT");
@@ -98,7 +110,7 @@ export function postReceiptLine(db,request) {
     if(updated.changes!==1)throw Error("STALE_VERSION");
     db.prepare("INSERT INTO receipt_postings(line_id,event_id,request_hash,observed_json,approval_id,posted_by,posted_at) VALUES(?,?,?,?,?,?,?)").run(c.line.id,e.id,hash,JSON.stringify(input.observed),request.approvalId??null,c.actor.id,request.at);
     writeAudit(db,auditEvent({id:"audit:"+e.id,actor:c.actor,action:"stock.receive",storeId:e.storeId,targetId:lot.id,at:request.at,before:{quantity:lot.qty},after:{quantity:lot.qty+e.delta},correlationId:c.receipt.id}));
-    db.prepare("INSERT INTO integration_outbox(id,store_id,event_type,aggregate_id,payload_json,state,created_at) VALUES(?,?,?,?,?,'pending',?)").run("outbox:"+e.id,e.storeId,"stock.received",lot.id,JSON.stringify({eventId:e.id,lotId:lot.id,delta:e.delta}),request.at);
+    outbox(db,{id:"outbox:"+e.id,storeId:e.storeId,type:"stock.received",targetId:lot.id,payload:{eventId:e.id,lotId:lot.id,delta:e.delta},at:request.at});
     resolveReceiptFindings(db,{lineId:c.line.id,actorId:c.actor.id,at:request.at});
     return {status:"posted",eventId:e.id,replayed:false};
   });
