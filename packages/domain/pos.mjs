@@ -4,6 +4,18 @@ import { positiveInteger } from "../core/quantity.mjs";
 import { stockAvailability } from "../core/availability.mjs";
 export class PosReview extends Error { constructor(code){super(code);this.code=code;} }
 const idOk=s=>typeof s==="string"&&/^[A-Za-z0-9._:-]{1,80}$/.test(s);
+// Optional finalized EUR line totals, after discounts and including VAT.
+// Omitted fields remain omitted to preserve legacy document fingerprints.
+function financialEvidence(line,kind){
+ const result={};
+ for(const key of ["grossLineCents","discountLineCents"]){
+  if(line[key]===undefined||line[key]===null)continue;
+  if(!Number.isSafeInteger(line[key])||line[key]<0||line[key]>1000000000000||
+     (key==="discountLineCents"&&kind!=="sale"))throw Error("INVALID_POS_LINE");
+  result[key]=line[key];
+ }
+ return result;
+}
 export function normalizePosEvent(r){
  if(!idOk(r.sourceId)||!idOk(r.externalId)||!["sale","return"].includes(r.kind)||!Array.isArray(r.lines)||r.lines.length<1||r.lines.length>250)throw Error("INVALID_POS_EVENT");
  const seen=new Set();
@@ -12,10 +24,10 @@ export function normalizePosEvent(r){
   if(r.kind==="return"){
    const direct=idOk(l.allocationId),external=idOk(l.originalExternalId)&&idOk(l.originalLineRef);
    if(direct===external||typeof l.batchCode!=="string"||!l.batchCode||l.batchCode.length>80)throw Error("INVALID_RETURN_LINE");
-   return {lineRef:l.lineRef,quantity:l.quantity,allocationId:direct?l.allocationId:null,originalExternalId:external?l.originalExternalId:null,originalLineRef:external?l.originalLineRef:null,batchCode:l.batchCode};
+   return {lineRef:l.lineRef,quantity:l.quantity,allocationId:direct?l.allocationId:null,originalExternalId:external?l.originalExternalId:null,originalLineRef:external?l.originalLineRef:null,batchCode:l.batchCode,...financialEvidence(l,r.kind)};
   }
   if(typeof l.barcode!=="string"||!l.barcode||l.barcode.length>256||!["gtin","internal"].includes(l.codeKind??"gtin")||l.batchCode!=null&&(typeof l.batchCode!=="string"||!l.batchCode||l.batchCode.length>80))throw Error("INVALID_SALE_LINE");
-  return {lineRef:l.lineRef,quantity:l.quantity,barcode:l.barcode,codeKind:l.codeKind??"gtin",batchCode:l.batchCode??null};
+  return {lineRef:l.lineRef,quantity:l.quantity,barcode:l.barcode,codeKind:l.codeKind??"gtin",batchCode:l.batchCode??null,...financialEvidence(l,r.kind)};
  });
 }
 // Build the canonical lookup once per finalized document. Keep every match so
