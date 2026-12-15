@@ -49,6 +49,8 @@ api.onState(state => {
   $("reload").disabled = $("disconnect").disabled = !state.connected;
   $("connection").hidden = state.connected;
   $("maximize-icon").setAttribute("d", state.maximized ? "M9 6h9v9M6 9h9v9H6z" : "M6 6h12v12H6z");
-  $("maximize").setAttribute("aria-label", state.maximized ? "Geri yükle / Wiederherstellen" : "Büyüt / Maximieren");
+  const maximizeLabel = state.maximized ? "Geri yükle / Wiederherstellen" : "Büyüt / Maximieren";
+  $("maximize").setAttribute("aria-label", maximizeLabel);
+  $("maximize").title = maximizeLabel;
   translate();
 });

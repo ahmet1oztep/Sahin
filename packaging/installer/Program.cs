@@ -14,7 +14,12 @@ internal static class Program {
             if(Array.IndexOf(args,"--check-quick-user")>=0){
                 using(var current=WindowsIdentity.GetCurrent())
                     if(new WindowsPrincipal(current).IsInRole(WindowsBuiltInRole.Administrator))throw new IOException("QUICK_TEST_MUST_BE_STANDARD_USER");
-                QuickInstallSelfTest.Run(root);return 0;
+                string parent=Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+                if(String.IsNullOrEmpty(parent))throw new IOException("QUICK_TEST_PROFILE_MISSING");
+                Directory.CreateDirectory(parent);
+                string temp=Path.Combine(parent,"Temp");Directory.CreateDirectory(temp);
+                Environment.SetEnvironmentVariable("TEMP",temp);Environment.SetEnvironmentVariable("TMP",temp);
+                QuickInstallSelfTest.Run(root,parent);return 0;
             }
             if (Array.IndexOf(args,"--check-service") >= 0) { ServiceSetupSelfTest.Run(root); return 0; }
             Application.EnableVisualStyles();
@@ -46,7 +51,7 @@ internal static class Program {
             }
             return 0;
         } catch (Exception ex) {
-            if(Array.IndexOf(args,"--check-quick-user")>=0){try{File.WriteAllText(Path.Combine(Path.GetTempPath(),"sahin-quick-test-error.txt"),ex.ToString());}catch{}} else if (Array.IndexOf(args,"--check-package") >= 0 || Array.IndexOf(args,"--check-service") >= 0) { try { File.WriteAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"installer-test-error.txt"),ex.ToString()); } catch {} } else MessageBox.Show(SetupMessages.Explain(ex.Message,false)+"\n"+SetupMessages.Explain(ex.Message,true),"Şahin");
+            if(Array.IndexOf(args,"--check-quick-user")>=0){try{int i=Array.IndexOf(args,"--quick-test-log");string log=i>=0&&i+1<args.Length?args[i+1]:Path.Combine(Path.GetTempPath(),"sahin-quick-test-error.txt");File.WriteAllText(log,ex.ToString());}catch{}} else if (Array.IndexOf(args,"--check-package") >= 0 || Array.IndexOf(args,"--check-service") >= 0) { try { File.WriteAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"installer-test-error.txt"),ex.ToString()); } catch {} } else MessageBox.Show(SetupMessages.Explain(ex.Message,false)+"\n"+SetupMessages.Explain(ex.Message,true),"Şahin");
             return 1;
         }
     }

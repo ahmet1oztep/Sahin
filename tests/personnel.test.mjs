@@ -25,11 +25,19 @@ test("real HTTP personnel activation, own password, role scope, disabled access 
   await new Promise((r,j)=>{server.once("error",j);server.listen(0,"127.0.0.1",r);});
   const origin="http://127.0.0.1:"+server.address().port;
   const req=(id,pwd,data=null,screen="personnel",same=true)=>fetch(origin+"/app?screen="+screen,{method:data?"POST":"GET",headers:{authorization:"Basic "+Buffer.from(id+":"+pwd).toString("base64"),...(data?{origin:same?origin:"https://example.com","content-type":"application/x-www-form-urlencoded"}:{})},...(data?{body:new URLSearchParams(data)}:{})});
-  assert.equal((await req("owner",ownerPassword)).status,200);
+  const page=await req("owner",ownerPassword);assert.equal(page.status,200);
+  assert.equal(page.headers.get("referrer-policy"),"same-origin");
   const old=cfg.credentials.find(c=>c.actorId==="owner").token;
   assert.equal((await req("owner",old)).status,401);
   const add={action:"personnel.manage",operation:"add",actorId:"P12345678",name:"Worker",role:"warehouse"};
   assert.equal((await req("owner",ownerPassword,add,"personnel",false)).status,403);
+  for(const invalidOrigin of [null,"null"]){
+   const headers={authorization:"Basic "+Buffer.from("owner:"+ownerPassword).toString("base64"),"content-type":"application/x-www-form-urlencoded"};
+   if(invalidOrigin!==null)headers.origin=invalidOrigin;
+   const rejected=await fetch(origin+"/app?screen=personnel",{method:"POST",headers,body:new URLSearchParams(add)});
+   assert.equal(rejected.status,403);assert.match(await rejected.text(),/REQUEST_ORIGIN/);
+   assert.equal(cfg.credentials.some(c=>c.actorId===add.actorId),false);
+  }
   let r=await req("owner",ownerPassword,add);assert.equal(r.status,200);
   const code=cfg.credentials.find(c=>c.actorId===add.actorId);
   const html=await r.text(),activation=html.match(/Geçici parola: <b>([A-Za-z0-9_-]{16})<\/b>/)?.[1];

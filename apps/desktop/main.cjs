@@ -56,7 +56,9 @@ function createWindow() {
   win.on("close", () => workspace.disconnect());
   win.on("closed", () => { workspace = null; win = null; });
   win.webContents.on("did-finish-load", state);
-  win.once("ready-to-show", () => { if (!smoke) win.show(); });
+  win.once("ready-to-show", () => {
+    if (!smoke) { win.maximize(); win.show(); workspace.layout(); state(); }
+  });
   return win.loadFile(shellPath);
 }
 

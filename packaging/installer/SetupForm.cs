@@ -91,7 +91,7 @@ internal sealed class SetupForm : Form {
         service.Enabled=configured; health.Enabled=configured||Role=="client";
         install.Visible=!configured&&!InstallFiles.OwnedInstall(target,"client");
         service.Visible=configured; health.Visible=configured||Role=="client";
-        update.Text=T("Güncelle / onar","Aktualisieren / reparieren");
+        update.Text=Role=="client"?T("Güncelle / onar","Aktualisieren / reparieren"):T("Güncelle ve başlat","Aktualisieren und starten");
         rollback.Text=T("Önceki koda dön","Vorherigen Code wiederherstellen");
         stop.Text=T("Hizmeti durdur","Dienst stoppen");
         update.Enabled=InstallFiles.OwnedInstall(target,Role)&&(Role=="client"||configured);
@@ -193,15 +193,19 @@ internal sealed class SetupForm : Form {
         string component=Role,target=InstallFiles.Destination(component);
         if(!InstallFiles.OwnedInstall(target,component))return;
         string message=stopOnly?T("Sunucu durdurulsun mu?","Server anhalten?"):
-            T("İşletme verileri korunur. Sunucu durdurulmuş ve personel uygulamaları kapalı olmalıdır. Yalnız güvenilir aynı şema sürümü kullanın.","Betriebsdaten bleiben erhalten. Server anhalten und Arbeitsplätze schließen. Nur vertrauenswürdige Version mit gleichem Schema verwenden.");
+            back?T("İşletme verileri korunur. Önce hizmeti durdurun ve personel uygulamalarını kapatın.","Betriebsdaten bleiben erhalten. Zuerst Dienst und Arbeitsplätze schließen."):
+            T("Personel uygulamalarını kapatın. Sunucu kısa süre durdurulur, veriler ve parolalar korunarak güncellenir.","Arbeitsplätze schließen. Der Server wird kurz angehalten, Daten und Passwörter bleiben erhalten.");
         if(MessageBox.Show(message,Text,MessageBoxButtons.YesNo)!=DialogResult.Yes)return;
         busy=true;role.Enabled=language.Enabled=fields.Enabled=install.Enabled=service.Enabled=health.Enabled=update.Enabled=rollback.Enabled=stop.Enabled=false;
         try {
             string result=await Task.Run(()=>{
                 if(stopOnly){UpdateManager.Stop(target,component);return "STOPPED";}
-                return UpdateManager.Apply(root,target,component,back);
+                if(!back&&component!="client")UpdateManager.Stop(target,component);
+                string applied=UpdateManager.Apply(root,target,component,back);
+                if(!back&&component!="client"&&UpdateManager.StartExisting(target,component))return "UPDATED_STARTED";
+                return applied;
             });
-            status.Text=result=="STOPPED"?T("Hizmet durduruldu.","Dienst gestoppt."):
+            status.Text=result=="STOPPED"?T("Hizmet durduruldu.","Dienst gestoppt."):result=="UPDATED_STARTED"?T("Güncelleme tamamlandı. Sunucu yeniden başlatıldı; parolanız değişmedi.","Aktualisiert. Server neu gestartet; Passwort unverändert."):
                 T("Kod değişimi tamamlandı. Veriler korundu. Sunucuyu başlatıp bağlantıyı denetleyin.","Codewechsel abgeschlossen. Daten erhalten. Server starten und Verbindung prüfen.");
         } catch(Exception ex) { status.Text=T("İşlem tamamlanamadı: ","Vorgang fehlgeschlagen: ")+SetupMessages.Explain(ex.Message,language.SelectedIndex==1); }
         finally {busy=false; role.Enabled=language.Enabled=fields.Enabled=install.Enabled=true; RefreshFields();}

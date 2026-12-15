@@ -19,8 +19,8 @@ internal static class UpdateManager {
         }
         return new ServiceController(name);
     }
-    private static void RequireStopped(string target,string role) {
-        using(var service=ExistingService(target,role)) {
+    private static void RequireStopped(string target,string role,bool userMode=false) {
+        using(var service=userMode?null:ExistingService(target,role)) {
             if(service!=null&&service.Status!=ServiceControllerStatus.Stopped)
                 throw new IOException("STOP_SERVICE_FIRST");
         }
@@ -64,10 +64,11 @@ internal static class UpdateManager {
             }
         }
     }
-    internal static string Apply(string package,string target,string role,bool rollback) {
+    internal static string Apply(string package,string target,string role,bool rollback,bool userMode=false) {
         InstallFiles.RequireNotInterrupted(target);
         if(!InstallFiles.OwnedInstall(target,role))throw new IOException("INSTALL_NOT_MANAGED");
-        RequireStopped(target,role);
+        if(userMode&&role!="local"&&role!="client")throw new IOException("INVALID_ROLE");
+        RequireStopped(target,role,userMode);
         InstallFiles.ValidateTree(target);
         var previous=CodeSwap.Previous(target);
         string trustedChecker=Path.Combine(package,InstallFiles.Source(role));
@@ -88,10 +89,10 @@ internal static class UpdateManager {
         string source=Path.Combine(package,InstallFiles.Source(role));
         var incomingManifest=PayloadManifest.Read(source,role,true);
         Check(trustedChecker,Path.Combine(target,"data"),role,incomingManifest.posEvidence,incomingManifest.passwordAuth);
-        InstallFiles.Install(source,incoming,role);
+        InstallFiles.Install(source,incoming,role,userMode);
         PayloadManifest.Read(incoming,role,true,true);
         // Retain the exact effective service account ACL of the existing root.
-        if(role!="client") {
+        if(role!="client"&&!userMode) {
             Directory.SetAccessControl(incoming,Directory.GetAccessControl(target));
             // Children were initially protected by staging ACL; inherit the updated root.
             InstallFiles.InheritCodeAcl(incoming);

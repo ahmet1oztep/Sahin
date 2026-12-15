@@ -41,11 +41,11 @@ internal sealed class QuickForm:Form {
     void Translate(){
         bool existing=QuickInstall.Configured(QuickInstall.Root),professionalExists=QuickInstall.ProfessionalExists();
         headline.Text=T("Şahin'e hoş geldiniz","Willkommen bei Sahin");
-        description.Text=professionalExists?T("Mevcut market sunucunuz korunuyor. Yönetici kurulumu ile güncelleyebilir veya mevcut personel uygulamasını açabilirsiniz.","Ihr bestehender Filialserver bleibt erhalten. Über die professionelle Einrichtung aktualisieren oder den vorhandenen Arbeitsplatz öffnen."):existing?T("Marketiniz hazır. Şahin'i açın.","Ihre Filiale ist bereit. Sahin öffnen."):T("Marketinizi kurun. Windows yönetici izni gerekmez.","Filiale einrichten. Keine Windows-Administratorrechte erforderlich.");
+        description.Text=professionalExists?T("Mevcut market sunucunuz korunuyor. Yönetici kurulumu ile güncelleyebilir veya mevcut personel uygulamasını açabilirsiniz.","Ihr bestehender Filialserver bleibt erhalten. Über die professionelle Einrichtung aktualisieren oder den vorhandenen Arbeitsplatz öffnen."):existing?T("Marketiniz hazır. Yeni paket varsa veriler korunarak güncellenir.","Ihre Filiale ist bereit. Neue Pakete aktualisieren die Anwendung ohne Datenverlust."):T("Marketinizi kurun. Windows yönetici izni gerekmez.","Filiale einrichten. Keine Windows-Administratorrechte erforderlich.");
         nameLabel.Text=T("Market adı","Filialname");actorLabel.Text=T("Yönetici kullanıcı adı","Benutzername der Leitung");
         passwordLabel.Text=T("Parola (en az 12 karakter)","Passwort (mindestens 12 Zeichen)");confirmLabel.Text=T("Parola tekrar","Passwort wiederholen");
         fields.Visible=!existing&&!professionalExists;
-        install.Text=professionalExists?T("Mevcut kurulumu aç","Bestehende Installation öffnen"):existing?T("Şahin'i aç","Sahin öffnen"):T("Kur ve başlat","Installieren und starten");
+        install.Text=professionalExists?T("Mevcut kurulumu aç","Bestehende Installation öffnen"):existing?T("Güncelle ve aç","Aktualisieren und öffnen"):T("Kur ve başlat","Installieren und starten");
         professional.Text=T("Profesyonel sunucu / mevcut kurulumu güncelle","Professioneller Server / Installation aktualisieren");
     }
     async Task Install(){

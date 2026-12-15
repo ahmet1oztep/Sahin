@@ -38,3 +38,7 @@ Market adı, yönetici kullanıcı adı ve parola girin. Kur ve başlat; masaüs
 Filialname, Benutzername und Passwort eingeben; installieren und starten. Desktop-Verknüpfung Sahin Market. Lokaler Server läuft im Benutzerkonto und endet beim Schließen. Bestehende professionelle Installation bleibt erhalten; zur Aktualisierung professionelle Einrichtung wählen. Personalverwaltung erzeugt einen 15 Minuten gültigen Erstzugang.
 
 Mevcut Windows hizmeti olan market: SahinKurulum.exe → Profesyonel sunucu / mevcut kurulumu güncelle → Market sunucusu → Güncelle ve yönetici parolası belirle. Bu işlem hizmeti durdurur, mevcut data dizinini koruyarak kodu günceller, parolayı belirler ve hizmeti başlatır. Ardından kurulum merkezini kapatıp normal açarak Mevcut kurulumu aç düğmesiyle yeni personel uygulamasını çalıştırın. Windows yönetici izni sonraki normal girişlerde gerekmez.
+
+
+## Mevcut kurulumu güncelleme / Bestehende Installation aktualisieren
+Şahin pencerelerini kapatın. Hızlı kurulumda yeni ZIP içindeki SahinKurulum.exe → Güncelle ve aç. Mevcut profesyonel hizmette Kurulum Merkezi → Market sunucusu → Güncelle ve başlat. Hizmet yoksa Sunucuyu başlat / onar seçin. Kurulum merkezini normal açıp Mevcut kurulumu aç ile masaüstü istemcisini de güncelleyin. Yönetici parolası değişmez. Önce ayrı doğrulanmış yedek alın. Uygulama ilk açılışta Windows görev çubuğunu gizlemeden büyütülür.

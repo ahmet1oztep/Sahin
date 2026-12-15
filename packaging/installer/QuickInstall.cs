@@ -30,7 +30,20 @@ internal static class QuickInstall {
         }
         InstallFiles.Install(Path.Combine(package,InstallFiles.Source(role)),target,role,true);
     }
+    static Mutex OpenMutex(out bool first){return new Mutex(true,@"Local\SahinQuick-"+System.Security.Principal.WindowsIdentity.GetCurrent().User.Value,out first);}
+    static void UpdateComponent(string package,string target,string role){
+        var current=PayloadManifest.Read(target,role,false,true);
+        var incoming=PayloadManifest.Read(Path.Combine(package,InstallFiles.Source(role)),role,false);
+        if(current.revision!=incoming.revision)UpdateManager.Apply(package,target,role,false,true);
+    }
     internal static void Prepare(string package,string root,string name,string actor,string password,int port=8781){
+        bool first;
+        using(var mutex=OpenMutex(out first)){
+            if(!first)throw new IOException("CLOSE_DESKTOP_FIRST");
+            try{PrepareLocked(package,root,name,actor,password,port);}finally{mutex.ReleaseMutex();}
+        }
+    }
+    static void PrepareLocked(string package,string root,string name,string actor,string password,int port){
         Directory.CreateDirectory(root);
         InstallFiles.ValidateTree(root);
         EnsureComponent(package,Local(root),"local");
@@ -45,6 +58,10 @@ internal static class QuickInstall {
             Provisioning.Create(Local(root),"local",plan);
         }
         if(!File.Exists(Path.Combine(Local(root),"data","local.sqlite")))throw new IOException("DATABASE_MISSING");
+        // Existing quick installations also receive code updates; the data tree stays authoritative.
+        ReviewLock(Local(root));
+        UpdateComponent(package,Local(root),"local");
+        UpdateComponent(package,Client(root),"client");
     }
     internal static void OpenProfessionalClient(string package){
         // Use the new user-scoped client, not an old Program Files copy that may
@@ -119,7 +136,7 @@ internal static class QuickInstall {
     }
     internal static void Open(string root){
         bool first;
-        using(var mutex=new Mutex(true,@"Local\SahinQuick-"+System.Security.Principal.WindowsIdentity.GetCurrent().User.Value,out first)){
+        using(var mutex=OpenMutex(out first)){
             if(!first){MessageBox.Show("Şahin zaten açık. / Sahin ist bereits geöffnet.","Şahin");return;}
             Process server=null;
             try{

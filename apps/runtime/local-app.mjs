@@ -7,9 +7,10 @@ import { runAction } from './staff-actions.mjs';
 import { renderApp } from './ui/staff-view.mjs';
 import { changeOwnPassword,managePersonnel,listPersonnel,mayManage } from "./personnel.mjs";
 import { passwordScreen } from "./ui/personnel.mjs";
-import { htmlReply } from './ui/shell.mjs';
+import { htmlReply, shell } from './ui/shell.mjs';
 export { htmlReply,esc,shell } from './ui/shell.mjs'; // compatibility for existing central callers
-const staffCsp={"Content-Security-Policy":"default-src 'none'; script-src 'self'; img-src 'self'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"};
+// A form must send the exact same origin on POST. no-referrer would turn it into null in Chromium.
+const staffCsp={"Referrer-Policy":"same-origin","Content-Security-Policy":"default-src 'none'; script-src 'self'; img-src 'self'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"};
 export async function localApp(req,res,db,config,u,dir){
  const origin=requestOrigin(req,config);
  if(!origin)return htmlReply(res,403,"Forbidden");
@@ -21,7 +22,10 @@ export async function localApp(req,res,db,config,u,dir){
  if(dir&&mayManage(actor,storeId))ctx.personnel=listPersonnel(db,config,ctx);
  const activation=!!credential.activationUntil;
  if(req.method==="POST"){
-  if(req.headers.origin!==origin)return htmlReply(res,403,"Forbidden");
+  if(req.headers.origin!==origin){
+   const de=ctx.lang==="de",title=de?"Anfrage abgelehnt":"İşlem reddedildi";
+   return htmlReply(res,403,shell({lang:ctx.lang,title,at:ctx.at,content:`<p class="notice bad">${de?"Die Herkunft der Anfrage konnte nicht bestätigt werden. Es wurden keine Änderungen gespeichert.":"İşlemin güvenlik doğrulaması başarısız oldu. Hiçbir değişiklik kaydedilmedi."} (REQUEST_ORIGIN)</p><a class="tile" href="/app?lang=${ctx.lang}">${de?"Zurück zum Arbeitsplatz":"Çalışma ekranına dön"}</a>`}),staffCsp);
+  }
   if(!req.headers["content-type"]?.startsWith("application/x-www-form-urlencoded"))return htmlReply(res,415,"Unsupported media type");
   try{
    const form=new URLSearchParams(await body(req,512*1024)),action=form.get("action");
