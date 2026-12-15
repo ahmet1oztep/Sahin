@@ -1,0 +1,5 @@
+{
+  "apiBase": "https://CENTRAL-SERVER:8782",
+  "apiVersion": 1,
+  "storeId": "CONFIGURE_STORE"
+}

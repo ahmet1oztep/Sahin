@@ -1,0 +1,27 @@
+// Portable folder entry point. Configuration and databases are not bundled.
+import { existsSync,mkdirSync,readFileSync,writeFileSync } from "node:fs";
+import { resolve,dirname } from "node:path";
+import { randomBytes } from "node:crypto";
+import { openDatabase } from "./database.mjs";
+import { localServer,startTransferLoop } from "./local-server.mjs";
+import { centralServer } from "./central-server.mjs";
+const kind=process.argv[2],dir=resolve(process.argv[3]??"data");
+if(!["local","central"].includes(kind))throw Error("INVALID_RUNTIME_KIND");
+mkdirSync(dir,{recursive:true});
+const configPath=resolve(dir,"config.json");
+if(!existsSync(configPath)){
+ const config=kind==="local"?{host:"127.0.0.1",port:8781,storeId:"demo",credentials:[{kind:"staff",actorId:"manager",token:randomBytes(32).toString("hex")},{kind:"staff",actorId:"warehouse",token:randomBytes(32).toString("hex")},{kind:"pos",actorId:"cashier",sourceId:"demo-pos",token:randomBytes(32).toString("hex")}],transfer:null}:{host:"127.0.0.1",port:8782,storeKeyEnvs:{demo:"SAHIN_STOCK_KEY"}};
+ writeFileSync(configPath,JSON.stringify(config,null,2),{flag:"wx",mode:0o600});
+}
+const config=JSON.parse(readFileSync(configPath,"utf8"));
+const db=openDatabase(resolve(dir,kind+".sqlite"),kind);
+if(kind==="local"&&config.storeId==="demo"&&!db.prepare("SELECT id FROM stores WHERE id='demo'").get()){
+ db.exec(`BEGIN;INSERT INTO stores(id,name) VALUES('demo','Demo Markt');INSERT INTO staff(id,role) VALUES('manager','manager'),('warehouse','warehouse'),('cashier','cashier');INSERT INTO staff_stores VALUES('manager','demo'),('warehouse','demo'),('cashier','demo');INSERT INTO pos_sources VALUES('demo','demo-pos','shelf_only',1);COMMIT;`);
+}
+if(kind==="central"&&Object.hasOwn(config.storeKeyEnvs??{},"demo"))db.prepare("INSERT OR IGNORE INTO central_stores(id,timezone) VALUES('demo','Europe/Berlin')").run();
+const server=kind==="local"?localServer(db,config):centralServer(db,config);
+if(process.argv.includes("--check")){server.close();db.close();console.log("SAHIN_CHECK_OK");process.exit(0);}
+const stop=kind==="local"?startTransferLoop(db,config):()=>{};
+server.listen(config.port,config.host,()=>console.log("Sahin "+kind+" listening on "+config.host+":"+config.port));
+const shutdown=()=>{stop();server.close(()=>{db.close();process.exit(0);});};
+process.on("SIGINT",shutdown);process.on("SIGTERM",shutdown);

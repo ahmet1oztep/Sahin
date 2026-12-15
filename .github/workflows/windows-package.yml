@@ -1,0 +1,25 @@
+name: Windows folder package
+on:
+  workflow_dispatch:
+  push:
+    branches: [develop]
+    paths: ['apps/runtime/**','packaging/**','delivery/**','.github/workflows/windows-package.yml']
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: windows-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test tests/runtime.test.mjs
+      - shell: pwsh
+        run: ./packaging/build-windows.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SAHIN-MARKET-Windows-x64
+          path: dist/SAHIN-MARKET-Windows-x64.zip
+          retention-days: 7

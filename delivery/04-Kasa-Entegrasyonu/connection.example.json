@@ -1,0 +1,5 @@
+{
+  "apiBase": "https://MARKET-SERVER:8781",
+  "apiVersion": 1,
+  "storeId": "CONFIGURE_STORE"
+}
