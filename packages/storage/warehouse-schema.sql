@@ -35,3 +35,16 @@ CREATE TABLE receipt_approvals(
 CREATE TRIGGER receipt_approval_scope BEFORE INSERT ON receipt_approvals WHEN NOT EXISTS(SELECT 1 FROM receipt_lines l JOIN receipts r ON r.id=l.receipt_id WHERE l.id=NEW.line_id AND r.id=NEW.receipt_id AND l.version=NEW.line_version AND r.version=NEW.receipt_version) BEGIN SELECT RAISE(ABORT,'stale approval'); END;
 CREATE TRIGGER receipt_approval_no_update BEFORE UPDATE ON receipt_approvals BEGIN SELECT RAISE(ABORT,'immutable approval'); END;
 CREATE TRIGGER receipt_approval_no_delete BEFORE DELETE ON receipt_approvals BEGIN SELECT RAISE(ABORT,'immutable approval'); END;
+
+-- Trusted, versioned receipt expectations; no client-supplied catalog snapshot.
+CREATE TABLE receipt_expectations(
+ line_id TEXT NOT NULL REFERENCES receipt_lines(id),line_version INTEGER NOT NULL CHECK(line_version>0),
+ expected_json TEXT NOT NULL CHECK(json_valid(expected_json)),PRIMARY KEY(line_id,line_version));
+CREATE TRIGGER receipt_expectation_no_update BEFORE UPDATE ON receipt_expectations BEGIN SELECT RAISE(ABORT,'immutable expectation'); END;
+CREATE TRIGGER receipt_expectation_no_delete BEFORE DELETE ON receipt_expectations BEGIN SELECT RAISE(ABORT,'immutable expectation'); END;
+CREATE TABLE receipt_postings(
+ line_id TEXT PRIMARY KEY REFERENCES receipt_lines(id),event_id TEXT NOT NULL UNIQUE REFERENCES stock_events(id),
+ request_hash TEXT NOT NULL,observed_json TEXT NOT NULL CHECK(json_valid(observed_json)),
+ approval_id TEXT REFERENCES receipt_approvals(id),posted_by TEXT NOT NULL REFERENCES staff(id),posted_at TEXT NOT NULL);
+CREATE TRIGGER receipt_posting_no_update BEFORE UPDATE ON receipt_postings BEGIN SELECT RAISE(ABORT,'immutable posting'); END;
+CREATE TRIGGER receipt_posting_no_delete BEFORE DELETE ON receipt_postings BEGIN SELECT RAISE(ABORT,'immutable posting'); END;
