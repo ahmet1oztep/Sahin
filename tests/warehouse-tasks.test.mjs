@@ -17,12 +17,15 @@ test("daily tasks reflect real conditions and acknowledgement does not remove sa
  holdOperation(db,{id:"h",actorId:"w",lotId:"l",kind:"hold",quantity:2,reasonCode:"damage",expectedVersion:2,at:req.at});
  const first=dailyTasks(db,req);assert.equal(first.tasks.find(t=>t.kind==="review_hold").quantity,2);
  assert.equal(first.tasks.find(t=>t.kind==="expiry_check").quantity,10);
- const ack={...req,taskKey:"review_hold:l"};
+ const ack={...req,taskKey:"review_hold:l",revision:first.tasks.find(t=>t.key==="review_hold:l").revision};
  acknowledgeTask(db,ack);assert.equal(acknowledgeTask(db,ack).replayed,true);
  assert.equal(dailyTasks(db,req).tasks.find(t=>t.key===ack.taskKey).acknowledged,true);
+ holdOperation(db,{id:"h2",actorId:"w",lotId:"l",kind:"hold",quantity:1,reasonCode:"damage",expectedVersion:3,at:req.at});
+ assert.equal(dailyTasks(db,req).tasks.find(t=>t.key===ack.taskKey).acknowledged,false);
+ assert.throws(()=>acknowledgeTask(db,ack),/TASK_NOT_CURRENT/);
  assert.throws(()=>dailyTasks(db,{...req,storeId:"x"}),/FORBIDDEN/);
  const tomorrow=dailyTasks(db,{...req,at:"2026-12-17T08:00:00Z"});
- assert.equal(tomorrow.tasks.find(t=>t.kind==="date_review").quantity,10);
+ assert.equal(tomorrow.tasks.find(t=>t.kind==="date_review").quantity,9);
  assert.equal(tomorrow.tasks.some(t=>t.kind==="putaway"),false);
  assert.equal(tomorrow.tasks.find(t=>t.kind==="review_hold").acknowledged,false);
  }finally{db.close();}

@@ -1,7 +1,7 @@
 // Local movement and disposition service / Lagerbewegungen.
 import { createHash } from "node:crypto";
 import { knownUnitCost } from "./receipt-costs.mjs";
-import { transaction, actorFromDb, writeAudit, outbox, requireClock } from "./db-helpers.mjs";
+import { transaction, readSnapshot, actorFromDb, writeAudit, outbox, requireClock } from "./db-helpers.mjs";
 import { requirePermission } from "../domain/permissions.mjs";
 import { auditEvent } from "../domain/audit.mjs";
 import { positiveInteger } from "../core/quantity.mjs";
@@ -13,11 +13,12 @@ const idOk=s=>typeof s==="string"&&/^[A-Za-z0-9._-]{1,64}$/.test(s);
 const reasons=Object.freeze({move:["putaway","replenishment","relocation"],dispose:["damage","expiry","other"],supplier_return:["damage","quality","wrong_product","commercial"]});
 
 import { locationQty, unallocated, locationExists, adjustLocation, heldQty, bumpLotVersion } from "./locations.mjs";
-export function warehouseStock(db,{actorId,lotId}){
+export function warehouseStock(db,{actorId,lotId}){return readSnapshot(db,()=>{
  const lot=db.prepare("SELECT * FROM lots WHERE id=?").get(lotId);
  if(!lot)throw Error("LOT_NOT_FOUND");
  requirePermission(actorFromDb(db,actorId),"stock.read",lot.store_id);
  return {lotId,quantity:lot.qty,heldQty:heldQty(db,lotId),version:lot.version,unallocated:unallocated(db,lot),locations:db.prepare("SELECT location_code,qty FROM lot_locations WHERE lot_id=? AND qty>0 ORDER BY location_code").all(lotId)};
+ });
 }
 export function warehouseOperation(db,request){
  return transaction(db,()=>{

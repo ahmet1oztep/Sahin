@@ -62,3 +62,12 @@ test("correction reverses adjustment only, with quantity cap and idempotency",()
  assert.throws(()=>reverseEntry(db,{...r,id:"r2",quantity:2,expectedVersion:4}),/CORRECTION_EXCEEDS_EVENT/);
  }finally{db.close();}
 });
+
+test("new count supersedes pending evidence for same scope",()=>{
+ const db=fixture();try{
+ const r={id:"a",actorId:"w",lotId:"l",physical:10,expectedVersion:2,at};
+ recordCount(db,r);recordCount(db,{...r,id:"b",physical:12});
+ assert.equal(countReviewQueue(db,{actorId:"m",storeId:"s"}).length,0);
+ assert.equal(db.prepare("SELECT decision FROM count_decisions WHERE count_id='a'").get().decision,"superseded");
+ }finally{db.close();}
+});

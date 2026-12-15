@@ -1,6 +1,6 @@
 // Supplier document intake / İrsaliye taslağı / Lieferschein.
 import { createHash, randomUUID } from "node:crypto";
-import { transaction, actorFromDb, writeAudit, outbox, requireClock } from "./db-helpers.mjs";
+import { transaction, readSnapshot, actorFromDb, writeAudit, outbox, requireClock } from "./db-helpers.mjs";
 import { requirePermission } from "../domain/permissions.mjs";
 import { auditEvent } from "../domain/audit.mjs";
 import { recordShortage } from "./receipt-costs.mjs";
@@ -45,7 +45,8 @@ export function createReceiptDraftInTransaction(db,{actorId,storeId,supplierId,e
   writeAudit(db,auditEvent({id:"draft:"+receiptId,actor,action:"receipt.create",storeId,targetId:receiptId,at,after:{status:"draft"},correlationId:receiptId}));
   return {receiptId,replayed:false};
 }
-export function receiptSummary(db,{actorId,receiptId}){
+export function receiptSummary(db,request){return readSnapshot(db,()=>receiptSummaryInTransaction(db,request));}
+function receiptSummaryInTransaction(db,{actorId,receiptId}){
  const r=db.prepare("SELECT * FROM receipts WHERE id=?").get(receiptId);
  if(!r)throw Error("RECEIPT_NOT_FOUND");
  requirePermission(actorFromDb(db,actorId),"stock.read",r.store_id);
@@ -78,12 +79,12 @@ export function closeReceipt(db,{actorId,receiptId,receiptVersion,at}){
   const r=db.prepare("SELECT * FROM receipts WHERE id=?").get(receiptId);
   if(!r)throw Error("RECEIPT_NOT_FOUND");
   const actor=actorFromDb(db,actorId);requirePermission(actor,"receipt.close",r.store_id);
-  const summary=receiptSummary(db,{actorId,receiptId});
+  const summary=receiptSummaryInTransaction(db,{actorId,receiptId});
   if(r.status==="closed")return summary;
   if(r.version!==receiptVersion||!["draft","review"].includes(r.status)||!summary.lines.length||summary.pending)throw Error("UNRESOLVED_RECEIPT");
   db.prepare("UPDATE receipts SET status='closed',version=version+1 WHERE id=?").run(receiptId);
   writeAudit(db,auditEvent({id:"close:"+receiptId,actor,action:"receipt.close",storeId:r.store_id,targetId:receiptId,at,after:{quantity:summary.accepted,status:"closed"},correlationId:receiptId}));
   outbox(db,{id:"receipt.closed:"+receiptId,storeId:r.store_id,type:"receipt.closed",targetId:receiptId,payload:{receiptId,expected:summary.expected,accepted:summary.accepted,differences:summary.differences},at});
-  return receiptSummary(db,{actorId,receiptId});
+  return receiptSummaryInTransaction(db,{actorId,receiptId});
  });
 }

@@ -9,7 +9,7 @@ function tasksFor(db,{actorId,storeId,at}){
  const store=db.prepare("SELECT timezone FROM stores WHERE id=?").get(storeId);
  if(!store)throw Error("STORE_NOT_FOUND");
  const asOf=businessDay(at,store.timezone);
- const lots=db.prepare("SELECT l.*,COALESCE(a.qty,0) allocated FROM stock_lot_snapshot l LEFT JOIN (SELECT lot_id,SUM(qty) qty FROM lot_locations GROUP BY lot_id) a ON a.lot_id=l.id WHERE l.store_id=? AND l.qty>0").all(storeId).map(l=>({id:l.id,qty:l.qty,heldQty:l.held_qty,dateKind:l.date_kind,expiryDate:l.expiry_date,unallocated:l.qty-l.held_qty-l.allocated}));
+ const lots=db.prepare("SELECT l.*,COALESCE(a.qty,0) allocated FROM stock_lot_snapshot l LEFT JOIN (SELECT lot_id,SUM(qty) qty FROM lot_locations GROUP BY lot_id) a ON a.lot_id=l.id WHERE l.store_id=? AND l.qty>0").all(storeId).map(l=>({id:l.id,version:l.version,qty:l.qty,heldQty:l.held_qty,dateKind:l.date_kind,expiryDate:l.expiry_date,unallocated:l.qty-l.held_qty-l.allocated}));
  const receipts=db.prepare("SELECT r.id,COUNT(*) pending FROM receipts r JOIN receipt_lines l ON l.receipt_id=r.id WHERE r.store_id=? AND r.status IN('draft','review') AND l.status NOT IN('accepted','rejected') GROUP BY r.id").all(storeId);
  const unclosed=db.prepare("SELECT r.id,0 pending FROM receipts r WHERE r.store_id=? AND r.status IN('draft','review') AND NOT EXISTS(SELECT 1 FROM receipt_lines l WHERE l.receipt_id=r.id AND l.status NOT IN('accepted','rejected'))").all(storeId);
  const shortages=db.prepare("SELECT s.line_id,s.remaining_qty FROM open_receipt_shortages s JOIN receipt_lines l ON l.id=s.line_id JOIN receipts r ON r.id=l.receipt_id WHERE r.store_id=? AND s.remaining_qty>0").all(storeId);
@@ -27,7 +27,7 @@ export function acknowledgeTask(db,request){
   const {storeId,actorId,at,taskKey}=request;
   requirePermission(actorFromDb(db,actorId),"stock.count",storeId);
   const {asOf,tasks}=tasksFor(db,request);
-  const task=tasks.find(t=>t.key===taskKey);if(!task||request.revision&&request.revision!==task.revision)throw Error("TASK_NOT_CURRENT");
+  const task=tasks.find(t=>t.key===taskKey);if(!task||request.revision!==task.revision)throw Error("TASK_NOT_CURRENT");
   const r=db.prepare("INSERT INTO warehouse_task_acknowledgements VALUES(?,?,?,?,?,?) ON CONFLICT DO NOTHING").run(storeId,asOf,taskKey,actorId,at,task.revision);
   return {acknowledged:true,replayed:r.changes===0};
  });

@@ -1,7 +1,7 @@
 -- Counts are evidence, decisions are separate immutable records.
 CREATE TABLE count_evidence(
  count_id TEXT PRIMARY KEY REFERENCES stock_counts(id),lot_version INTEGER NOT NULL CHECK(lot_version>0),
- scope_kind TEXT NOT NULL CHECK(scope_kind IN('unallocated','location','whole')),location_code TEXT,
+ scope_kind TEXT NOT NULL CHECK(scope_kind IN('unallocated','location','whole','held')),location_code TEXT,
  counted_by TEXT NOT NULL REFERENCES staff(id),request_hash TEXT NOT NULL,
  CHECK((scope_kind='location')=(location_code IS NOT NULL)));
 CREATE TABLE count_decisions(

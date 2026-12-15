@@ -9,10 +9,10 @@ export function buildWarehouseTasks({lots,receipts=[],shortages=[],counts=[],asO
  for(const l of lots){
   if(l.qty===0)continue;
   const a=stockAvailability(l,asOf);
-  if(a.held>0)add("review_hold",l.id,1,{quantity:a.held});
-  if(a.blocked>0||a.review>0)add("date_review",l.id,a.blocked>0?1:2,{quantity:a.blocked+a.review,expiryDate:l.expiryDate});
-  if(a.available>0&&a.daysLeft!==null&&a.daysLeft<=watchDays)add("expiry_check",l.id,a.daysLeft<=1?1:3,{quantity:a.available,expiryDate:l.expiryDate});
-  if(a.available>0&&l.unallocated>0)add("putaway",l.id,4,{quantity:Math.min(l.unallocated,a.available)});
+  if(a.held>0)add("review_hold",l.id,1,{quantity:a.held,version:l.version});
+  if(a.blocked>0||a.review>0)add("date_review",l.id,a.blocked>0?1:2,{quantity:a.blocked+a.review,expiryDate:l.expiryDate,version:l.version});
+  if(a.available>0&&a.daysLeft!==null&&a.daysLeft<=watchDays)add("expiry_check",l.id,a.daysLeft<=1?1:3,{quantity:a.available,expiryDate:l.expiryDate,version:l.version});
+  if(a.available>0&&l.unallocated>0)add("putaway",l.id,4,{quantity:Math.min(l.unallocated,a.available),version:l.version});
  }
  for(const r of receipts)add(r.pending?"receipt_review":"receipt_close",r.id,2,{quantity:r.pending});
  for(const s of shortages)add("shortage_followup",s.line_id,3,{quantity:s.remaining_qty});

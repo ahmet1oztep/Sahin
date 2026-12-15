@@ -19,6 +19,7 @@ function scopeQuantity(db,lot,scope,location){
  }
  if(location!==null)throw Error("INVALID_SCOPE");
  if(scope==="unallocated")return unallocated(db,lot);
+ if(scope==="held")return heldQty(db,lot.id);
  if(scope==="whole"){
   if(unallocated(db,lot)!==lot.qty||heldQty(db,lot.id)!==0)throw Error("COUNT_BY_LOCATION_REQUIRED");
   return lot.qty;
@@ -61,6 +62,7 @@ export function decideCount(db,r){
   const delta=c.physical_qty-c.recorded_qty;
   let eventId=null;
   if(r.decision==="approved"){
+   if(c.scope_kind==="held")throw Error("HOLD_RECONCILIATION_REQUIRED");
    if(!delta||lot.version!==c.lot_version||scopeQuantity(db,lot,c.scope_kind,c.location_code)!==c.recorded_qty)throw Error("RECOUNT_REQUIRED");
    eventId="count:"+c.id;
    if(delta<0&&c.scope_kind==="location")adjustLocation(db,lot.id,c.location_code,delta);
