@@ -1,0 +1,2 @@
+# Real receiving UI
+Existing local /app provides CSV receipt preview and confirmed draft import, physical line observation, manager approval of exact persisted observation, separately posted approved receipt, rejection and close. Existing receipt service validates versions, roles, stock and evidence. Only each-unit observation form so far; case/unit workflows and master-data provisioning pending. HTTP integration test uses isolated SQLite and executes real services, not demo renderer. No live store data.

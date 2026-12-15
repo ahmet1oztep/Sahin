@@ -10,13 +10,17 @@ import { recordCount,decideCount,countReviewQueue } from "../../packages/storage
 import { warehouseOperation,warehouseStock } from "../../packages/storage/warehouse-service.mjs";
 import { holdOperation } from "../../packages/storage/hold-service.mjs";
 import { prepareExpiryCampaign,approveExpiryCampaign,confirmExpiryPrice,cancelExpiryCampaign } from "../../packages/storage/expiry-campaign-service.mjs";
+import { previewReceiptImport,importReceiptCsv } from "../../packages/storage/receipt-import-service.mjs";
+import { postReceiptLine,approveReceiptLine } from "../../packages/storage/receipt-service.mjs";
+import { closeReceipt,rejectReceiptLine } from "../../packages/storage/receipt-drafts.mjs";
+import { latestObservation } from "../../packages/storage/receipt-observations.mjs";
 import { brandLogo } from "../preview/preview-controls.mjs";
 export const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const headers={"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store","X-Content-Type-Options":"nosniff","X-Frame-Options":"DENY","Referrer-Policy":"no-referrer","Content-Security-Policy":"default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'","X-Robots-Tag":"noindex, nofollow"};
 export function htmlReply(res,status,html,extra={}){res.writeHead(status,{...headers,...extra});res.end(html);}
 const money=(c,lang)=>new Intl.NumberFormat(lang==="de"?"de-DE":"tr-TR",{style:"currency",currency:"EUR"}).format(c/100);
 const css=`
-*{box-sizing:border-box}body{margin:0;background:#101820;color:#edf3f8;font:15px system-ui,sans-serif}body[data-role=warehouse]{background:radial-gradient(ellipse at 10% 0,#25453b,#101820 65%)}body[data-role=cashier]{background:#13243b}header{position:sticky;top:0;z-index:2;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;background:#19262f;border-bottom:1px solid #43515b;padding:12px 20px}.brand{display:flex;align-items:center;gap:10px;font-size:20px;letter-spacing:2px;font-weight:800}.brand-logo{width:44px;height:44px}.meta{display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:12px}.meta a{padding:9px;border:1px solid #65736d;border-radius:7px;color:#fff;text-decoration:none}main{max-width:1260px;margin:auto;padding:20px}h1{font-size:26px;margin:0 0 14px}h2{font-size:20px;margin:0 0 12px}h3{font-size:16px}small,.muted{color:#b2c4cf}p{line-height:1.5}.panel,.tile{background:#21303bda;border:1px solid #43515b;border-radius:14px;padding:16px;box-shadow:0 8px 24px #0003}.panel{margin:14px 0}.tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.tile{display:grid;align-content:center;justify-items:center;min-height:110px;color:#edf3f8;text-decoration:none;font-size:18px;font-weight:700;text-align:center}.tile[aria-current=true]{border:2px solid #e1bd73;box-shadow:0 0 0 2px #e1bd7344,0 8px 24px #0004}.table-wrap{overflow:auto}table{width:100%;border-collapse:collapse}td,th{padding:11px 8px;text-align:left;border-bottom:1px solid #43515b;vertical-align:top}th{color:#b2c4cf;font-size:12px}details{margin:5px 0}summary{cursor:pointer;color:#e1bd73;padding:8px 0}form{display:flex;flex-wrap:wrap;gap:9px;align-items:end;margin:10px 0}label{display:grid;gap:5px;font-size:12px;min-width:0}input,select,button{font:inherit;min-height:44px;border-radius:8px;padding:9px;color:#edf3f8;background:#101820;border:1px solid #65736d;max-width:100%}button{background:#e1bd73;color:#211a10;font-weight:750;border:0;cursor:pointer}input[type=checkbox]{min-height:20px;width:20px}input[type=number]{width:100px}input[type=search]{width:min(100%,320px)}a{color:#e1bd73}.notice{padding:12px;border:1px solid #e1bd73;border-radius:8px}.bad{border-color:#ef8d88}.list{list-style:none;margin:0;padding:0}.list li{padding:12px 0;border-bottom:1px solid #43515b}.stats{display:flex;gap:12px;flex-wrap:wrap;margin:12px 0}.stats div{padding:12px 18px;border:1px solid #43515b;border-radius:9px;flex:1}.stats b{display:block;font-size:25px;color:#e1bd73}a:focus-visible,input:focus-visible,button:focus-visible,select:focus-visible,summary:focus-visible{outline:3px solid #e1bd73;outline-offset:2px}@media(max-width:700px){main{padding:12px}.tiles{grid-template-columns:repeat(2,minmax(0,1fr))}.tile{min-height:95px;font-size:16px}td,th{font-size:13px}.panel{padding:12px}header{padding:10px}}`;
+*{box-sizing:border-box}body{margin:0;background:#101820;color:#edf3f8;font:15px system-ui,sans-serif}body[data-role=warehouse]{background:radial-gradient(ellipse at 10% 0,#25453b,#101820 65%)}body[data-role=cashier]{background:#13243b}header{position:sticky;top:0;z-index:2;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;background:#19262f;border-bottom:1px solid #43515b;padding:12px 20px}.brand{display:flex;align-items:center;gap:10px;font-size:20px;letter-spacing:2px;font-weight:800}.brand-logo{width:44px;height:44px}.meta{display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:12px}.meta a{padding:9px;border:1px solid #65736d;border-radius:7px;color:#fff;text-decoration:none}main{max-width:1260px;margin:auto;padding:20px}h1{font-size:26px;margin:0 0 14px}h2{font-size:20px;margin:0 0 12px}h3{font-size:16px}small,.muted{color:#b2c4cf}p{line-height:1.5}.panel,.tile{background:#21303bda;border:1px solid #43515b;border-radius:14px;padding:16px;box-shadow:0 8px 24px #0003}.panel{margin:14px 0}.tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.tile{display:grid;align-content:center;justify-items:center;min-height:110px;color:#edf3f8;text-decoration:none;font-size:18px;font-weight:700;text-align:center}.tile[aria-current=true]{border:2px solid #e1bd73;box-shadow:0 0 0 2px #e1bd7344,0 8px 24px #0004}.table-wrap{overflow:auto}table{width:100%;border-collapse:collapse}td,th{padding:11px 8px;text-align:left;border-bottom:1px solid #43515b;vertical-align:top}th{color:#b2c4cf;font-size:12px}details{margin:5px 0}summary{cursor:pointer;color:#e1bd73;padding:8px 0}form{display:flex;flex-wrap:wrap;gap:9px;align-items:end;margin:10px 0}label{display:grid;gap:5px;font-size:12px;min-width:0}textarea{background:#101820;color:#edf3f8;border:1px solid #65736d;border-radius:8px;padding:9px;width:min(100%,460px);font:14px monospace;resize:vertical}.receipt{border-top:1px solid #43515b;padding:10px 0}input,select,button{font:inherit;min-height:44px;border-radius:8px;padding:9px;color:#edf3f8;background:#101820;border:1px solid #65736d;max-width:100%}button{background:#e1bd73;color:#211a10;font-weight:750;border:0;cursor:pointer}input[type=checkbox]{min-height:20px;width:20px}input[type=number]{width:100px}input[type=search]{width:min(100%,320px)}a{color:#e1bd73}.notice{padding:12px;border:1px solid #e1bd73;border-radius:8px}.bad{border-color:#ef8d88}.list{list-style:none;margin:0;padding:0}.list li{padding:12px 0;border-bottom:1px solid #43515b}.stats{display:flex;gap:12px;flex-wrap:wrap;margin:12px 0}.stats div{padding:12px 18px;border:1px solid #43515b;border-radius:9px;flex:1}.stats b{display:block;font-size:25px;color:#e1bd73}a:focus-visible,input:focus-visible,button:focus-visible,select:focus-visible,summary:focus-visible{outline:3px solid #e1bd73;outline-offset:2px}@media(max-width:700px){main{padding:12px}.tiles{grid-template-columns:repeat(2,minmax(0,1fr))}.tile{min-height:95px;font-size:16px}td,th{font-size:13px}.panel{padding:12px}header{padding:10px}}`;
 export function shell({lang="tr",role="manager",store="",title,content,at}){
  const de=lang==="de";const date=new Intl.DateTimeFormat(de?"de-DE":"tr-TR",{dateStyle:"short",timeStyle:"short",timeZone:"UTC"}).format(new Date(at));
  return '<!doctype html><html lang="'+lang+'"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Şahin | '+esc(title)+'</title><style>'+css+'</style><body data-role="'+esc(role)+'"><header><div class="brand">'+brandLogo+'SAHIN</div><div class="meta"><span>'+esc(store)+'</span><time datetime="'+esc(at)+'">'+esc(date)+' UTC</time><a href="?lang=tr">TR</a><a href="?lang=de">DE</a></div></header><main><h1>'+esc(title)+'</h1>'+content+'</main></body></html>';
@@ -45,7 +49,7 @@ function renderApp(db,{actor,storeId,at,lang,screen,q,result,error}){
  const permission=p=>can(actor,p,storeId),manager=permission("analytics.read"),warehouse=permission("stock.count");
  const store=db.prepare("SELECT name,timezone FROM stores WHERE id=?").get(storeId);if(!store)throw Error("STORE_NOT_FOUND");
  const model=readSnapshot(db,()=>readStockModel(db,{storeId,asOf:businessDay(at,store.timezone),at}));
- const screens=manager?["stock","campaigns","counts","receipts","tasks"]:warehouse?["stock","count","move","hold","receipts","tasks"]:["stock"];
+ const screens=["stock",...(permission("campaign.propose")?["campaigns"]:[]),...(permission("stock.adjust")?["counts"]:[]),...(permission("stock.count")?["count"]:[]),...(permission("stock.move")?["move"]:[]),...(permission("stock.hold")?["hold"]:[]),...(permission("stock.receive")?["receipts"]:[]),...(permission("task.read")?["tasks"]:[])];
  screen=screens.includes(screen)?screen:screens[0];
  const labels={stock:t("Stok","Bestand"),campaigns:t("Kampanyalar","Aktionen"),counts:t("Sayım onayı","Zählfreigabe"),receipts:t("İrsaliyeler","Lieferscheine"),tasks:t("Görevler","Aufgaben"),count:t("Sayım","Zählung"),move:t("Raf hareketi","Umlagerung"),hold:t("Ayır / bloke et","Sperren")};
  const url=id=>"/app?lang="+lang+"&amp;screen="+id;
@@ -84,13 +88,39 @@ function renderApp(db,{actor,storeId,at,lang,screen,q,result,error}){
   const tasks=dailyTasks(db,{actorId:actor.id,storeId,at}).tasks;
   content='<ul class="list">'+tasks.map(x=>'<li><b>'+esc(x.kind)+'</b> · '+esc(x.targetId)+' · '+x.quantity+'</li>').join("")+'</ul>';if(!tasks.length)content+='<p>'+empty+'</p>';
  }else if(screen==="receipts"){
-  const receipts=db.prepare("SELECT r.id,r.external_ref,r.status,COUNT(l.id) lines,SUM(CASE WHEN l.status IN ('accepted','rejected') THEN 0 ELSE 1 END) pending FROM receipts r LEFT JOIN receipt_lines l ON l.receipt_id=r.id WHERE r.store_id=? GROUP BY r.id ORDER BY r.external_ref").all(storeId);
-  content=table([t("İrsaliye","Lieferschein"),t("Durum","Status"),t("Satır / bekleyen","Zeilen / offen")],receipts.map(r=>'<tr><td>'+esc(r.external_ref)+'</td><td>'+esc(r.status)+'</td><td>'+r.lines+' / '+(r.pending??0)+'</td></tr>'));if(!receipts.length)content+='<p>'+empty+'</p>';content+='<p class="muted">'+t("İrsaliye giriş ve onay formları henüz bu ekrana bağlanmadı; mevcut yetkili API kullanılabilir.","Wareneingangs- und Freigabeformulare sind hier noch nicht angeschlossen; die autorisierte API ist verfügbar.")+'</p>';
+  const receipts=db.prepare("SELECT r.*,s.name supplier FROM receipts r JOIN suppliers s ON s.id=r.supplier_id WHERE r.store_id=? ORDER BY r.external_ref").all(storeId);
+  const suppliers=db.prepare("SELECT id,name FROM suppliers ORDER BY name").all();
+  const label=(text,control)=>'<label>'+text+control+'</label>';
+  const csvFields=label(t("Tedarikçi","Lieferant"),select("supplierId",suppliers.map(s=>[s.id,s.name])))+label(t("İrsaliye no","Lieferscheinnummer"),input("externalRef","text",'required maxlength="120"'))+label("Excel CSV / TSV",'<textarea name="raw" rows="5" maxlength="65536" required></textarea>')+label(t("Birim sütunu yoksa adet olduğunu doğrula","Stück bestätigen, falls Einheit fehlt"),input("confirmedUnit","checkbox",'value="each"'));
+  content='<details'+(result?.preview?' open':'')+'><summary>'+t("İrsaliye aktar","Lieferschein importieren")+'</summary>'+ (suppliers.length?form("receipt.preview",{},csvFields,t("Ön kontrol","Vorprüfung")):'<p>'+t("Önce tedarikçi ve ürün profilleri tanımlanmalı.","Zuerst Lieferanten und Artikelprofile anlegen.")+'</p>')+'</details>';
+  if(result?.preview){const p=result.preview,i=result.input;content+='<div class="notice"><h3>'+t("Aktarım kontrolü","Importprüfung")+'</h3>'+table([t("Kod","Code"),t("Adet","Menge"),t("Sonuç","Ergebnis")],p.rows.map(x=>'<tr><td>'+esc(x.code)+'</td><td>'+esc(x.quantity)+'</td><td>'+esc(x.errors.join(", ")||"OK")+'</td></tr>'))+(p.canImport?form("receipt.import",{supplierId:i.supplierId,externalRef:i.externalRef,raw:i.raw,confirmedUnit:i.confirmedUnit,token:p.token},label(t("Kontrolü onaylıyorum","Prüfung bestätigen"),input("confirmed","checkbox",'value="yes" required')),t("Taslağı oluştur","Entwurf erstellen")):'<p>'+t("Sütun ve satır hatalarını düzelt.","Spalten und Zeilen korrigieren.")+'</p>')+'</div>';}
+  for(const r of receipts){
+   const lines=db.prepare("SELECT l.*,p.name_tr,p.name_de,p.gtin,p.internal_code FROM receipt_lines l JOIN products p ON p.id=l.product_id WHERE l.receipt_id=? ORDER BY l.rowid").all(r.id);
+   content+='<details class="receipt" '+(r.status==="closed"?"":"open")+'><summary>'+esc(r.external_ref)+' · '+esc(r.supplier)+' · '+esc(r.status)+'</summary>'+table([t("Ürün","Artikel"),t("Beklenen / kabul","Soll / angenommen"),t("Durum ve işlem","Status und Aktion")],lines.map(l=>{
+    const ids={receiptId:r.id,lineId:l.id,receiptVersion:r.version,lineVersion:l.version};
+    const active=["draft","review"].includes(r.status)&&["draft","blocked","review"].includes(l.status);
+    let controls="";
+    if(active&&permission("stock.receive")){
+      controls+=form("receipt.post",ids,label(t("Okutulan barkod","Gescannter Barcode"),input("barcode","text",'maxlength="256" required'))+label(t("Adet","Stück"),input("quantity","number",'min="1" required'))+label(t("Parti","Charge"),input("batchCode","text",'maxlength="80" required'))+label(t("Tarih","Datum"),input("expiryDate","date"))+label(t("Tarihi doğruladım","Datum bestätigt"),input("dateConfirmed","checkbox",'value="yes"'))+label(t("Net birim maliyet (sent, varsa)","Netto-Stückkosten (Cent, optional)"),input("netCostCents","number",'min="0"')),t("Mal kabulünü kaydet","Wareneingang buchen"));
+      const obs=latestObservation(db,l.id);
+      if(obs&&obs.receipt_version===r.version&&obs.line_version===l.version&&["review","blocked"].includes(l.status)){
+       const observed=JSON.parse(obs.observed_json),findings=JSON.parse(obs.findings_json);
+       controls+='<p class="notice">'+esc(obs.outcome)+' · '+esc(observed.batchCode)+' · '+esc(observed.quantity)+' · '+esc(observed.expiryDate)+' · '+esc(findings.map(f=>f.code).join(", "))+'</p>';
+       const approval=db.prepare("SELECT id FROM receipt_approvals WHERE observation_id=?").get(obs.id);
+       if(obs.outcome==="awaiting_approval"&&!approval&&permission("receipt.approve"))controls+=form("receipt.approve",{...ids,observationId:obs.id},label(t("Yukarıdaki gözlemi onaylıyorum","Obige Beobachtung bestätigen"),input("confirmed","checkbox",'value="yes" required')),t("Gözlemi onayla","Beobachtung freigeben"));
+       if(approval)controls+=form("receipt.postApproved",{...ids,observationId:obs.id,approvalId:approval.id},"",t("Onaylı kabulü kaydet","Freigegebenen Eingang buchen"));
+      }
+      if(permission("receipt.reject"))controls+=form("receipt.reject",ids,label(t("Ret nedeni","Ablehnungsgrund"),select("reasonCode",[["missing",t("Eksik","Fehlt")],["wrong_product",t("Yanlış ürün","Falscher Artikel")],["damage",t("Hasar","Schaden")],["expired",t("Tarih geçmiş","Abgelaufen")],["supplier_refused",t("Tedarikçi reddi","Lieferant verweigert")],["other",t("Diğer","Sonstiges")]])),t("Satırı reddet","Zeile ablehnen"));
+    }
+    return '<tr><td>'+esc(de?l.name_de:l.name_tr)+'<br><small>'+esc(l.gtin??l.internal_code)+'</small></td><td>'+l.expected_qty+' / '+esc(l.received_qty??"—")+'</td><td>'+esc(l.status)+controls+'</td></tr>';
+   }))+(["draft","review"].includes(r.status)&&lines.length&&lines.every(l=>["accepted","rejected"].includes(l.status))&&permission("receipt.close")?form("receipt.close",{receiptId:r.id,receiptVersion:r.version},"",t("İrsaliyeyi kapat","Lieferschein abschließen")):"")+'</details>';
+  }
+  if(!receipts.length)content+='<p>'+empty+'</p>';
  }
  const title=manager?t("Market yönetimi","Warenwirtschaft"):warehouse?t("Depo","Lager"):t("Kasa stok sorgulama","Kassenbestandsabfrage");
  const stat=manager?'<div class="stats"><div><small>'+t("Fiziksel stok","Physischer Bestand")+'</small><b>'+model.rows.reduce((n,r)=>n+r.physical,0)+'</b></div><div><small>'+t("POS incelemeleri","POS-Prüfungen")+'</small><b>'+model.pendingPosReviews+'</b></div><div><small>'+t("Yayın güvenilirliği","Publikationsstatus")+'</small><b>'+ (model.publicationReady?t("Hazır","Bereit"):t("Bekliyor","Nicht bereit"))+'</b></div></div>':"";
  const tiles='<nav class="tiles">'+screens.map(id=>'<a class="tile" href="'+url(id)+'" '+(screen===id?'aria-current="true"':'')+'>'+labels[id]+'</a>').join("")+'</nav>';
- const status=error?'<p class="notice bad" role="alert">'+esc(error)+'</p>':result?'<p class="notice" role="status">'+t("İşlem kaydedildi","Vorgang gespeichert")+' · '+esc(result.status??result.countId??result.id??"OK")+'</p>':"";
+ const status=error?'<p class="notice bad" role="alert">'+esc(error)+'</p>':result?'<p class="notice" role="status">'+(result.preview?t("Ön kontrol tamamlandı","Vorprüfung abgeschlossen"):result.status==="blocked"||result.status==="awaiting_approval"?t("İşlem inceleme gerektiriyor","Vorgang erfordert Prüfung"):t("İşlem sonucu","Vorgangsergebnis"))+' · '+esc(result.status??result.countId??result.id??"OK")+'</p>':"";
  return shell({lang,role:manager?"manager":warehouse?"warehouse":"cashier",store:store.name,title,at,content:stat+tiles+status+'<section class="panel"><h2>'+labels[screen]+'</h2>'+content+'</section>'});
 }
 function number(f,k){const x=f.get(k);if(!/^\d+$/.test(x??"")||!Number.isSafeInteger(Number(x)))throw Error("INVALID_INPUT");return Number(x);}
@@ -107,6 +137,36 @@ function runAction(db,ctx,f){
  case "warehouse.move":requirePermission(actor,"stock.move",storeId);return warehouseOperation(db,{...movement(),kind:"move",toLocation:f.get("toLocation")||null});
  case "warehouse.hold":requirePermission(actor,"stock.hold",storeId);return holdOperation(db,{...movement(),kind:"hold"});
  case "count.record":{requirePermission(actor,"stock.count",storeId);const scope=f.get("scope")??"";return recordCount(db,{...lot(),id:f.get("id"),expectedVersion:number(f,"expectedVersion"),physical:number(f,"physical"),scope:scope.startsWith("loc:")?"location":scope,location:scope.startsWith("loc:")?scope.slice(4):null});}
+ case "receipt.preview":
+ case "receipt.import":{
+  requirePermission(actor,"stock.receive",storeId);
+  const i={supplierId:f.get("supplierId"),externalRef:f.get("externalRef"),raw:f.get("raw"),confirmedUnit:f.get("confirmedUnit")==="each"?"each":""};
+  if(typeof i.raw!=="string"||i.raw.length>65536||!i.externalRef||i.externalRef.length>120)throw Error("INVALID_INPUT");
+  const request={...data,...i,options:{confirmedUnit:i.confirmedUnit}};
+  return action==="receipt.preview"?{preview:previewReceiptImport(db,request),input:i}:importReceiptCsv(db,{...request,token:f.get("token"),confirmed:f.get("confirmed")==="yes"});
+ }
+ case "receipt.post":
+ case "receipt.approve":
+ case "receipt.postApproved":
+ case "receipt.reject":
+ case "receipt.close":{
+  const receiptId=f.get("receiptId"),lineId=f.get("lineId");
+  if(!db.prepare("SELECT id FROM receipts WHERE id=? AND store_id=?").get(receiptId,storeId))throw Error("FORBIDDEN");
+  const ids={...data,receiptId,receiptVersion:number(f,"receiptVersion")};
+  if(action==="receipt.close"){requirePermission(actor,"receipt.close",storeId);return closeReceipt(db,ids);}
+  if(!db.prepare("SELECT id FROM receipt_lines WHERE id=? AND receipt_id=?").get(lineId,receiptId))throw Error("FORBIDDEN");
+  Object.assign(ids,{lineId,lineVersion:number(f,"lineVersion")});
+  if(action==="receipt.reject"){requirePermission(actor,"receipt.reject",storeId);return rejectReceiptLine(db,{...ids,reasonCode:f.get("reasonCode")});}
+  requirePermission(actor,"stock.receive",storeId);
+  if(action==="receipt.post")return postReceiptLine(db,{...ids,observed:{barcode:f.get("barcode"),unit:"each",quantity:number(f,"quantity"),batchCode:f.get("batchCode"),expiryDate:f.get("expiryDate")||null,dateConfirmed:f.get("dateConfirmed")==="yes",netCostCents:f.get("netCostCents")?number(f,"netCostCents"):null}});
+  const obs=latestObservation(db,lineId);
+  if(!obs||obs.id!==f.get("observationId")||obs.receipt_version!==ids.receiptVersion||obs.line_version!==ids.lineVersion)throw Error("STALE_OBSERVATION");
+  const observed=JSON.parse(obs.observed_json);
+  if(action==="receipt.approve"){requirePermission(actor,"receipt.approve",storeId);if(f.get("confirmed")!=="yes")throw Error("CONFIRMATION_REQUIRED");return approveReceiptLine(db,{...ids,observed,observationId:obs.id});}
+  const approval=db.prepare("SELECT id FROM receipt_approvals WHERE observation_id=?").get(obs.id);
+  if(!approval||approval.id!==f.get("approvalId"))throw Error("APPROVAL_NOT_FOUND");
+  return postReceiptLine(db,{...ids,observed,approvalId:approval.id});
+ }
  case "count.decide":{requirePermission(actor,"stock.adjust",storeId);const countId=f.get("countId");if(!db.prepare("SELECT c.id FROM stock_counts c JOIN lots l ON l.id=c.lot_id WHERE c.id=? AND l.store_id=?").get(countId,storeId))throw Error("FORBIDDEN");return decideCount(db,{...data,countId,decision:f.get("decision"),reasonCode:f.get("reasonCode")});}
  default:throw Error("FORBIDDEN");
  }
@@ -122,7 +182,7 @@ export async function localApp(req,res,db,config,u){
  if(req.method==="POST"){
   if(req.headers.origin!==origin)return htmlReply(res,403,"Forbidden");
   if(!req.headers["content-type"]?.startsWith("application/x-www-form-urlencoded"))return htmlReply(res,415,"Unsupported media type");
-  try{ctx.result=runAction(db,ctx,new URLSearchParams(await body(req,16384)));}catch(e){const code=String(e?.message??"");ctx.error=/^[A-Z0-9_]{1,80}$/.test(code)?code:"REQUEST_FAILED";return htmlReply(res,ctx.error==="FORBIDDEN"?403:400,renderApp(db,ctx));}
+  try{ctx.result=runAction(db,ctx,new URLSearchParams(await body(req,512*1024)));}catch(e){const code=String(e?.message??"");ctx.error=/^[A-Z0-9_]{1,80}$/.test(code)?code:"REQUEST_FAILED";return htmlReply(res,ctx.error==="FORBIDDEN"?403:400,renderApp(db,ctx));}
  }else if(req.method!=="GET")return htmlReply(res,405,"Method not allowed",{Allow:"GET, POST"});
  return htmlReply(res,200,renderApp(db,ctx));
 }

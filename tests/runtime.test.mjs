@@ -50,3 +50,24 @@ test("central live customer page fails closed, never renders demo prices or deve
  const server=centralServer(db,{});
  try{const a=await listen(server);const r=await fetch(a+"/customer?store=s");assert.equal(r.status,200);const html=await r.text();assert.match(html,/Güncel veri gelene kadar teklif gösterilmiyor/);assert.doesNotMatch(html,/class="offer-card"|class="fan-item"|src="\/preview-ui.js"|Fiyatlar örnektir|Berlin<\/b>/);assert.match(html,/store=s/);assert.equal((await fetch(a+"/images/products/unknown.jpg")).status,404);}finally{await close(server);db.close();}
 });
+
+test("authenticated real browser receipt and count forms persist stock through existing engines",async()=>{
+ const db=new DatabaseSync(":memory:");loadSchema(db);
+ db.exec("INSERT INTO stores(id,name) VALUES('s','Store'); INSERT INTO products(id,gtin,name_de,name_tr,price_cents) VALUES('p','4006381333931','Milch','Süt',200); INSERT INTO receiving_profiles(product_id,date_kind,case_gtin,units_per_case,vat_basis_points) VALUES('p','USE','14006381333938',12,700); INSERT INTO suppliers VALUES('sup','Supplier'); INSERT INTO staff(id,role) VALUES('w','warehouse'),('m','manager'); INSERT INTO staff_stores VALUES('w','s'),('m','s'); INSERT INTO store_locations(store_id,code,kind) VALUES('s','WH','warehouse');");
+ const cfg={storeId:"s",credentials:[{kind:"staff",actorId:"w",token},{kind:"staff",actorId:"m",token:"m".repeat(64)}]},local=localServer(db,cfg);
+ try{
+  const a=await listen(local),post=(role,screen,data)=>fetch(a+"/app?screen="+screen,{method:"POST",headers:{authorization:"Basic "+Buffer.from(role+":"+(role==="m"?"m".repeat(64):token)).toString("base64"),origin:a,"content-type":"application/x-www-form-urlencoded"},body:new URLSearchParams(data)});
+  const draft={supplierId:"sup",externalRef:"ACTUAL-1",raw:"EAN;Menge;Einheit\n4006381333931;12;Stück"};
+  let r=await post("w","receipts",{action:"receipt.preview",...draft});assert.equal(r.status,200);const html=await r.text();const match=html.match(/name="token" value="([a-f0-9]{64})"/);assert.ok(match);assert.equal(db.prepare("SELECT COUNT(*) n FROM receipts").get().n,0);
+  r=await post("w","receipts",{action:"receipt.import",...draft,token:match[1],confirmed:"yes"});assert.equal(r.status,200);
+  const receipt=db.prepare("SELECT * FROM receipts").get(),line=db.prepare("SELECT * FROM receipt_lines").get();
+  const future=new Date(Date.now()+14*86400000).toISOString().slice(0,10);
+  r=await post("w","receipts",{action:"receipt.post",receiptId:receipt.id,lineId:line.id,receiptVersion:receipt.version,lineVersion:line.version,barcode:"4006381333931",quantity:12,batchCode:"ACTUAL-B",expiryDate:future,dateConfirmed:"yes",netCostCents:100});assert.equal(r.status,200);
+  let lot=db.prepare("SELECT * FROM lots").get();assert.equal(lot.qty,12);
+  r=await post("w","count",{action:"count.record",id:"real-count",lotId:lot.id,expectedVersion:lot.version,scope:"unallocated",physical:10});assert.equal(r.status,200);
+  assert.equal(db.prepare("SELECT qty FROM lots").get().qty,12);
+  assert.equal((await post("w","counts",{action:"count.decide",countId:"real-count",decision:"approved",reasonCode:"count_difference"})).status,403);
+  assert.equal((await post("m","counts",{action:"count.decide",countId:"real-count",decision:"approved",reasonCode:"count_difference"})).status,200);
+  assert.equal(db.prepare("SELECT qty FROM lots").get().qty,10);
+ }finally{await close(local);db.close();}
+});
