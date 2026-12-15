@@ -75,7 +75,7 @@ internal static class UpdateManager {
             if(!InstallFiles.OwnedInstall(previous,role)||Directory.Exists(Path.Combine(previous,"data")))
                 throw new IOException("ROLLBACK_NOT_AVAILABLE");
             // Previous versions must carry a manifest; older unmanaged packages are refused.
-            PayloadManifest.Read(previous,role,false);
+            PayloadManifest.Read(previous,role,true,true);
             Check(previous,Path.Combine(target,"data"),role);
             CodeSwap.Swap(target,previous,older,delegate{Check(target,Path.Combine(target,"data"),role);});
             return "ROLLBACK_OK";
@@ -83,6 +83,7 @@ internal static class UpdateManager {
         string source=Path.Combine(package,InstallFiles.Source(role));
         PayloadManifest.Read(source,role,true);
         InstallFiles.Install(source,incoming,role);
+        PayloadManifest.Read(incoming,role,true,true);
         // Retain the exact effective service account ACL of the existing root.
         if(role!="client") {
             Directory.SetAccessControl(incoming,Directory.GetAccessControl(target));

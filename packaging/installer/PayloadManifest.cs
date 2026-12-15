@@ -12,7 +12,7 @@ internal sealed class PayloadManifest {
     public int schema {get;set;}
     public Dictionary<string,string> files {get;set;}
     internal const string Name="sahin-payload.json";
-    internal static PayloadManifest Read(string root,string role,bool verifyFiles) {
+    internal static PayloadManifest Read(string root,string role,bool verifyFiles,bool managed=false) {
         InstallFiles.ValidateTree(root);
         var manifest=new JavaScriptSerializer{MaxJsonLength=16*1024*1024}
             .Deserialize<PayloadManifest>(File.ReadAllText(Path.Combine(root,Name)));
@@ -36,7 +36,7 @@ internal sealed class PayloadManifest {
         }
         foreach(string path in Directory.GetFiles(root,"*",SearchOption.AllDirectories)) {
             string relative=path.Substring(root.TrimEnd('\\').Length+1).Replace('\\','/');
-            if(relative!=Name&&!expected.Contains(relative))throw new IOException("UNEXPECTED_PAYLOAD_FILE");
+            if(relative!=Name&&!(managed&&relative==".sahin-install-role")&&!expected.Contains(relative))throw new IOException("UNEXPECTED_PAYLOAD_FILE");
         }
         return manifest;
     }

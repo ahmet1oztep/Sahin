@@ -84,7 +84,7 @@ internal sealed class SetupForm : Form {
         health.Text=T("Bağlantıyı denetle","Verbindung prüfen");
         string target=InstallFiles.Destination(Role);
         bool configured=Role!="client"&&InstallFiles.OwnedInstall(target,Role)&&File.Exists(Path.Combine(target,"data","config.json"));
-        service.Enabled=health.Enabled=configured;
+        service.Enabled=configured; health.Enabled=configured||Role=="client";
         update.Text=T("Güncelle / onar","Aktualisieren / reparieren");
         rollback.Text=T("Önceki koda dön","Vorherigen Code wiederherstellen");
         stop.Text=T("Hizmeti durdur","Dienst stoppen");
@@ -93,6 +93,8 @@ internal sealed class SetupForm : Form {
         stop.Enabled=configured;
         if(Role=="client") {
             fields.Controls.Add(new Label { AutoSize=true, MaximumSize=new Size(460,0), Text=T("Personel uygulaması kurulur. İlk açılışta market sunucusu adresi ve erişim bilgileri girilir.","Der Arbeitsplatz wird installiert. Beim ersten Start Serveradresse und Zugangsdaten eingeben.") });
+            Field("healthOrigin",T("Market sunucusu adresi","Filialserver-Adresse"),"http://127.0.0.1:8781");
+            foreach(var pair in previous) if(values.ContainsKey(pair.Key)) values[pair.Key].Text=pair.Value;
             return;
         }
         Field("storeId",T("Şube kodu (merkez: virgülle ayır)","Filial-ID (Zentrale: kommagetrennt)"));
@@ -100,6 +102,7 @@ internal sealed class SetupForm : Form {
         Field("timezone",T("Saat dilimi","Zeitzone"),"Europe/Berlin");
         Field("host",T("Dinleme adresi","Listen-Adresse"),"127.0.0.1");
         Field("port","Port",Role=="local"?"8781":"8782");
+        Field("healthOrigin",T("Sağlık kontrolü adresi (HTTPS ise)","Prüfadresse (bei HTTPS)"));
         Field("tlsKey",T("TLS özel anahtar (isteğe bağlı)","TLS Schlüssel (optional)"),"",true);
         Field("tlsCert",T("TLS sertifikası","TLS Zertifikat"),"",true);
         if(Role=="local") {
@@ -135,16 +138,26 @@ internal sealed class SetupForm : Form {
     }
     async Task ServerActionAsync(bool createService) {
         string component=Role,target=InstallFiles.Destination(component);
-        if(!InstallFiles.OwnedInstall(target,component)||component=="client") return;
-        if(createService&&MessageBox.Show(T("Windows otomatik hizmeti kurulsun mu?","Automatischen Windows-Dienst einrichten?"),Text,MessageBoxButtons.YesNo)!=DialogResult.Yes)return;
+        if(component!="client"&&!InstallFiles.OwnedInstall(target,component))return;
+        if(createService&&component=="client")return;
+        string healthOrigin=V("healthOrigin");
+        string[] approved=new string[0];
+        if(createService) {
+            try {
+                approved=Provisioning.ExternalFiles(target);
+                string explanation=T("Windows otomatik hizmeti kurulsun veya başlatılsın mı?","Automatischen Windows-Dienst einrichten oder starten?");
+                if(approved.Length>0)explanation+="\n\n"+T("Hizmete yalnız şu dosyalar için okuma izni verilecek:","Der Dienst erhält Leserechte nur für diese Dateien:")+"\n"+String.Join("\n",approved);
+                if(MessageBox.Show(explanation,Text,MessageBoxButtons.YesNo)!=DialogResult.Yes)return;
+            } catch(Exception ex){status.Text=ex.Message;return;}
+        }
         busy=true; install.Enabled=service.Enabled=health.Enabled=role.Enabled=language.Enabled=false;
         try {
-            string result=await Task.Run(()=>createService?(UpdateManager.StartExisting(target,component)?"SERVICE_STARTED":Provisioning.StartServiceSetup(target)):Provisioning.CheckHealth(target,component));
+            string result=await Task.Run(()=>createService?(UpdateManager.StartExisting(target,component)?"SERVICE_STARTED":Provisioning.StartServiceSetup(target,approved)):Provisioning.CheckHealth(target,component,healthOrigin));
             status.Text=result=="EXTERNAL_APPROVAL"?T("Dış TLS dosyaları için açılan konsolda erişim izinlerini onaylayın; ardından bağlantıyı denetleyin.","Externe TLS-Dateien im Konsolenfenster bestätigen; danach Verbindung prüfen."):
                 result=="SERVICE_STARTED"?T("Hizmet kuruldu. Bağlantıyı denetleyin.","Dienst eingerichtet. Verbindung prüfen."):
                 result=="HEALTH_OK"?T("Sunucu sağlık kontrolü başarılı.","Server-Zustandsprüfung erfolgreich."):result;
         } catch(Exception ex) { status.Text=T("İşlem tamamlanamadı: ","Vorgang fehlgeschlagen: ")+ex.Message; }
-        finally { busy=false; install.Enabled=service.Enabled=health.Enabled=role.Enabled=language.Enabled=true; }
+        finally { busy=false; install.Enabled=role.Enabled=language.Enabled=true; RefreshFields(); }
     }
     async Task UpdateAsync(bool back,bool stopOnly) {
         string component=Role,target=InstallFiles.Destination(component);

@@ -82,7 +82,10 @@ internal static class InstallFiles {
             Directory.CreateDirectory(staging);
             if(role=="local"||role=="central") ProtectServer(staging);
             CopyTree(source, staging);
-            if(role!=null) File.WriteAllText(Path.Combine(staging,".sahin-install-role"),role);
+            if(role!=null) {
+                File.WriteAllText(Path.Combine(staging,".sahin-install-role"),role);
+                PayloadManifest.Read(staging,role,true,true);
+            }
             Directory.Move(staging, target);
         } finally {
             if (Directory.Exists(staging)) Directory.Delete(staging, true);
