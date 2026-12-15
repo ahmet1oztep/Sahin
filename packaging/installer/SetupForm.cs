@@ -105,6 +105,10 @@ internal sealed class SetupForm : Form {
         fields.Controls.Add(new Label {AutoSize=true,MaximumSize=new Size(600,0),Text=configured?T("Mevcut veriler bulundu. Yeniden kurulum gerekmiyor; sunucuyu başlat / onar düğmesine basın.","Vorhandene Daten gefunden. Keine Neuinstallation nötig; Server starten / reparieren wählen."):T("1. Bileşeni seçin. 2. Gerekli alanları doldurun. 3. Kurulumu başlatın. Diğer alanlar isteğe bağlıdır.","1. Komponente wählen. 2. Pflichtfelder ausfüllen. 3. Installation starten. Weitere Angaben sind optional.")});
         if(configured) {
             Field("healthOrigin",T("HTTPS adresi (varsa)","HTTPS-Adresse (falls vorhanden)"));
+            if(Role=="local"&&File.Exists(Path.Combine(target,"apps","runtime","owner-password-bridge.mjs"))&&!InstallFiles.Interrupted(target)){
+                var reset=new Button{AutoSize=true,Text=T("Yönetici parolası belirle / sıfırla","Inhaberpasswort festlegen / zurücksetzen")};
+                reset.Click+=async delegate{await ResetOwnerAsync();};fields.Controls.Add(reset);
+            }
             foreach(var pair in previous) if(values.ContainsKey(pair.Key)) values[pair.Key].Text=pair.Value;
             return;
         }
@@ -201,6 +205,26 @@ internal sealed class SetupForm : Form {
                 T("Kod değişimi tamamlandı. Veriler korundu. Sunucuyu başlatıp bağlantıyı denetleyin.","Codewechsel abgeschlossen. Daten erhalten. Server starten und Verbindung prüfen.");
         } catch(Exception ex) { status.Text=T("İşlem tamamlanamadı: ","Vorgang fehlgeschlagen: ")+SetupMessages.Explain(ex.Message,language.SelectedIndex==1); }
         finally {busy=false; role.Enabled=language.Enabled=fields.Enabled=install.Enabled=true; RefreshFields();}
+    }
+    async Task ResetOwnerAsync() {
+        if(busy||Role!="local")return;
+        string target=InstallFiles.Destination("local");
+        string actor,password;
+        using(var dialog=new OwnerPasswordForm(language.SelectedIndex==1)){
+            if(dialog.ShowDialog(this)!=DialogResult.OK)return;
+            actor=dialog.Actor;password=dialog.Password;
+        }
+        busy=true;role.Enabled=language.Enabled=fields.Enabled=service.Enabled=health.Enabled=update.Enabled=rollback.Enabled=stop.Enabled=install.Enabled=false;
+        status.Text=T("Parola hazırlanıyor…","Passwort wird vorbereitet…");
+        try{
+            await Task.Run(delegate{
+                InstallFiles.RequireNotInterrupted(target);UpdateManager.Stop(target,"local");
+                Provisioning.Create(target,"local",new Dictionary<string,object>{{"actorId",actor},{"password",password}},null,"owner-password-bridge.mjs");
+            });
+            status.Text=T("Parola hazır. Sunucuyu başlatın ve giriş yapın.","Passwort bereit. Server starten und anmelden.");
+        }catch(Exception ex){status.Text=SetupMessages.Explain(ex.Message,language.SelectedIndex==1);}
+        finally{password=null;busy=false;role.Enabled=language.Enabled=fields.Enabled=true;RefreshFields();}
+        if(status.Text.StartsWith(T("Parola hazır","Passwort bereit")))await ServerActionAsync(true);
     }
     async Task InstallAsync() {
         string component=Role, destination=InstallFiles.Destination(component);

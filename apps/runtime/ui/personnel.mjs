@@ -1,9 +1,10 @@
 import {esc,shell} from "./shell.mjs";
+import {errorMessage} from "./messages.mjs";
 import {randomBytes} from "node:crypto";
 const passwordFields=t=>'<label>'+t("Yeni parola (en az 12 karakter)","Neues Passwort (mindestens 12 Zeichen)")+'<input type="password" name="password" minlength="12" maxlength="128" required autocomplete="new-password"></label><label>'+t("Parolayı tekrar girin","Passwort wiederholen")+'<input type="password" name="confirm" minlength="12" maxlength="128" required autocomplete="new-password"></label>';
 export function passwordScreen(ctx,done,error){
  const t=(tr,de)=>ctx.lang==="de"?de:tr;
- const content=done?'<p class="notice">'+t("Parola kaydedildi. Bağlantıyı kapatıp yeni parolanızla giriş yapın.","Passwort gespeichert. Verbindung trennen und mit neuem Passwort anmelden.")+'</p>':'<section class="panel"><p>'+t("İlk giriş: kendi parolanızı oluşturun.","Erste Anmeldung: eigenes Passwort festlegen.")+'</p>'+(error?'<p class="notice bad">'+esc(error)+"</p>":"")+'<form method="post" action="/app?lang='+ctx.lang+'"><input type="hidden" name="action" value="password.change">'+passwordFields(t)+'<button>'+t("Parolayı kaydet","Passwort speichern")+'</button></form></section>';
+ const content=done?'<p class="notice">'+t("Parola kaydedildi. Bağlantıyı kapatıp yeni parolanızla giriş yapın.","Passwort gespeichert. Verbindung trennen und mit neuem Passwort anmelden.")+'</p>':'<section class="panel"><p>'+t("İlk giriş: kendi parolanızı oluşturun.","Erste Anmeldung: eigenes Passwort festlegen.")+'</p>'+(error?'<p class="notice bad">'+esc(errorMessage(error,ctx.lang))+"</p>":"")+'<form method="post" action="/app?lang='+ctx.lang+'"><input type="hidden" name="action" value="password.change">'+passwordFields(t)+'<button>'+t("Parolayı kaydet","Passwort speichern")+'</button></form></section>';
  return shell({lang:ctx.lang,title:t("Parola oluştur","Passwort festlegen"),at:ctx.at,content});
 }
 export function render(db,ctx){

@@ -39,7 +39,7 @@ export function localServer(db,config,dir){
    const authorization=req.headers.authorization;
    const token=typeof authorization==="string"&&authorization.startsWith("Bearer ")?authorization.slice(7):null;
    const credential=(config.credentials??[]).find(c=>equalSecret(token,c.token));
-   if(!credential)return reply(res,401,{error:"UNAUTHORIZED"});
+   if(!credential||credential.kind==="staff"&&credential.password)return reply(res,401,{error:"UNAUTHORIZED"});
    if(req.method!=="POST"||path!=="/api/v1/action")return reply(res,404,{error:"NOT_FOUND"});
    const input=JSON.parse(await body(req,1024*1024));
    const actor=actorFromDb(db,credential.actorId),storeId=config.storeId,at=new Date().toISOString();

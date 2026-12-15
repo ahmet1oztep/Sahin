@@ -25,6 +25,9 @@ export async function localApp(req,res,db,config,u,dir){
   if(!req.headers["content-type"]?.startsWith("application/x-www-form-urlencoded"))return htmlReply(res,415,"Unsupported media type");
   try{
    const form=new URLSearchParams(await body(req,512*1024)),action=form.get("action");
+   if(!(config.credentials??[]).includes(credential))throw Error("FORBIDDEN");
+   requirePermission(actorFromDb(db,credential.actorId),"stock.read",storeId);
+   ctx.actor=actorFromDb(db,credential.actorId);
    if(action==="password.change"){changeOwnPassword(db,dir,config,ctx,form.get("password"),form.get("confirm"));return htmlReply(res,200,passwordScreen(ctx,true),staffCsp);}
    if(activation)throw Error("PASSWORD_CHANGE_REQUIRED");
    if(action==="personnel.manage"){ctx.result=managePersonnel(db,dir,config,ctx,{action:form.get("operation"),actorId:form.get("actorId"),name:form.get("name"),role:form.get("role")});ctx.personnel=listPersonnel(db,config,ctx);}

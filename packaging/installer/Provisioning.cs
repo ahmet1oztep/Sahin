@@ -15,10 +15,10 @@ internal static class Provisioning {
         if (value.Contains("\"")) throw new ArgumentException("INVALID_PATH");
         return "\"" + value.TrimEnd('\\') + "\"";
     }
-    internal static void Create(string target, string role, Dictionary<string,object> plan, string codeRoot=null) {
+    internal static void Create(string target, string role, Dictionary<string,object> plan, string codeRoot=null,string bridge="setup-bridge.mjs") {
         codeRoot=codeRoot??target;
         var info = new ProcessStartInfo(Path.Combine(codeRoot,"runtime","node.exe"),
-            Quote(Path.Combine(codeRoot,"apps","runtime","setup-bridge.mjs")) + " " + role + " " + Quote(Path.Combine(target,"data")));
+            Quote(Path.Combine(codeRoot,"apps","runtime",bridge)) + " " + role + " " + Quote(Path.Combine(target,"data")));
         info.UseShellExecute = false; info.CreateNoWindow = true; info.WorkingDirectory = target;
         info.RedirectStandardInput = true; info.RedirectStandardOutput = true; info.RedirectStandardError = true;
         info.StandardOutputEncoding = Encoding.UTF8; info.StandardErrorEncoding = Encoding.UTF8;

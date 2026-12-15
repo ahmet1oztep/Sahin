@@ -9,7 +9,7 @@ internal static class Program {
         try {
             string root = AppDomain.CurrentDomain.BaseDirectory;
             if (Array.IndexOf(args,"--check-package") >= 0) {
-                InstallFiles.CheckPackage(root); InstallFiles.SelfTest(); CodeSwap.SelfTest(); ProvisioningSelfTest.Run(root); return 0;
+                InstallFiles.CheckPackage(root); InstallFiles.SelfTest(); CodeSwap.SelfTest(); ProvisioningSelfTest.Run(root); QuickInstallSelfTest.Run(root); return 0;
             }
             if (Array.IndexOf(args,"--check-service") >= 0) { ServiceSetupSelfTest.Run(root); return 0; }
             Application.EnableVisualStyles();

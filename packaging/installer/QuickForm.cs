@@ -50,7 +50,7 @@ internal sealed class QuickForm:Form {
     }
     async Task Install(){
         if(busy)return;
-        if(QuickInstall.ProfessionalExists()){Professional=true;Close();return;}
+        if(QuickInstall.ProfessionalExists()){try{QuickInstall.OpenProfessionalClient(package);Close();}catch(Exception ex){status.Text=SetupMessages.Explain(ex.Message,language.SelectedIndex==1);}return;}
         bool existing=QuickInstall.Configured(QuickInstall.Root);
         string n=name.Text.Trim(),a=actor.Text.Trim(),p=password.Text;
         if(!existing){

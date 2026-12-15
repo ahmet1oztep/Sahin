@@ -17,7 +17,10 @@ internal static class QuickInstall {
     internal static string Client(string root){return Path.Combine(root,"desktop");}
     internal static bool Configured(string root){return File.Exists(Path.Combine(Local(root),"data","config.json"));}
     internal static bool ProfessionalExists(){
-        if(Directory.Exists(InstallFiles.Destination("local")))return true;
+        string target=InstallFiles.Destination("local");
+        if(Directory.Exists(target))return true;
+        foreach(string path in Directory.GetDirectories(Path.GetDirectoryName(target),Path.GetFileName(target)))
+            if(String.Equals(path,target,StringComparison.OrdinalIgnoreCase))return true;
         using(var key=Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\SahinMarket"))return key!=null;
     }
     static void EnsureComponent(string package,string target,string role){
@@ -42,6 +45,13 @@ internal static class QuickInstall {
             Provisioning.Create(Local(root),"local",plan);
         }
         if(!File.Exists(Path.Combine(Local(root),"data","local.sqlite")))throw new IOException("DATABASE_MISSING");
+    }
+    internal static void OpenProfessionalClient(string package){
+        string installed=InstallFiles.Destination("client");
+        if(File.Exists(Path.Combine(installed,"Sahin.exe"))){Process.Start(new ProcessStartInfo(Path.Combine(installed,"Sahin.exe")){UseShellExecute=false,WorkingDirectory=installed});return;}
+        string root=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"SahinProfessionalClient");
+        Directory.CreateDirectory(root);EnsureComponent(package,Client(root),"client");
+        Process.Start(new ProcessStartInfo(Path.Combine(Client(root),"Sahin.exe")){UseShellExecute=false,WorkingDirectory=Client(root)});
     }
     internal static void Shortcut(string root){
         string launcher=Path.Combine(root,"SahinBaslat.exe");
