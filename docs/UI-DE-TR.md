@@ -1,0 +1,2 @@
+# UI / Backend v0.2
+Responsive German-first retail UI with TR/DE choice. EUR, locale-specific formatting. MHD vs Verbrauchsdatum distinguished; expired MHD requires review, expired USE blocked. All sample prices and date offsets synthetic. Server-side sale simulation is stateless; local schema is not yet wired. Public repository, no secrets. Preview authentication must be configured server-side. No real sales, Excel sync or push yet.
