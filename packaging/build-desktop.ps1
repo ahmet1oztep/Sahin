@@ -30,6 +30,13 @@ try {
  Copy-Item (Join-Path $source '*') $app -Recurse -Force
  Copy-Item (Join-Path $root 'assets/brand/sahin-original.webp'),(Join-Path $root 'assets/brand/sahin.ico') $app
  $exe = Join-Path $Destination 'Sahin.exe'
+ # Replace the actual PE icon before smoke testing and payload hashing.
+ $csc = Join-Path $env:WINDIR 'Microsoft.NET/Framework64/v4.0.30319/csc.exe'
+ $iconTool = Join-Path $work 'SahinIconResource.exe'
+ & $csc /nologo /target:exe /platform:x64 "/out:$iconTool" (Join-Path $root 'packaging/desktop-icon/Program.cs')
+ if ($LASTEXITCODE -ne 0) { throw 'Icon resource helper compilation failed' }
+ & $iconTool $exe (Join-Path $root 'assets/brand/sahin.ico')
+ if ($LASTEXITCODE -ne 0) { throw 'Desktop PE icon resource verification failed' }
  $stdout = Join-Path $work 'desktop-out.txt'
  $stderr = Join-Path $work 'desktop-err.txt'
  $proc = Start-Process -FilePath $exe -ArgumentList '--smoke-test','--disable-gpu' -WorkingDirectory $Destination -PassThru -RedirectStandardOutput $stdout -RedirectStandardError $stderr
