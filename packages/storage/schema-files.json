@@ -10,5 +10,6 @@
   "receipt-followup-schema.sql",
   "count-schema.sql",
   "task-schema.sql",
-  "receipt-import-schema.sql"
+  "receipt-import-schema.sql",
+  "pos-schema.sql"
 ]
