@@ -39,3 +39,18 @@ test("visual central setup creates separate branch keys through existing engine"
     assert.notEqual(readFileSync(cfg.storeKeyFiles.a,"utf8"),readFileSync(cfg.storeKeyFiles.b,"utf8"));
   } finally {rmSync(root,{recursive:true,force:true});}
 });
+
+test("actual JSON stdin bridge distinguishes missing fields from process warnings",async()=>{
+ const {spawnSync}=await import("node:child_process");
+ const {fileURLToPath}=await import("node:url");
+ const script=fileURLToPath(new URL("../apps/runtime/setup-bridge.mjs",import.meta.url));
+ const root=mkdtempSync(join(tmpdir(),"sahin-bridge-")),dir=join(root,"local");
+ try{
+  const plan={store:{id:"",name:"",timezone:"Europe/Berlin"},host:"127.0.0.1",port:"8781",tlsKey:"",tlsCert:"",uiOrigin:"",ownerId:"owner",posId:"pos-terminal",sourceId:"pos-source",transferEndpoint:"",stockKeyPath:"",masterFiles:{staff:"",suppliers:"",locations:"",products:""}};
+  const run=p=>spawnSync(process.execPath,[script,"local",dir],{input:JSON.stringify(p),encoding:"utf8"});
+  const bad=run(plan);assert.equal(bad.status,1);assert.match(bad.stdout,/^KURULUM_ERROR INVALID_ID/m);assert.equal(existsSync(dir),false);
+  plan.store={id:"pilot01",name:"Şahin Test",timezone:"Europe/Berlin"};
+  const good=run(plan);assert.equal(good.status,0,good.stderr);assert.match(good.stdout,/KURULUM_OK/);
+  assert.equal(JSON.parse(readFileSync(join(dir,"config.json"),"utf8")).storeId,"pilot01");
+ }finally{rmSync(root,{recursive:true,force:true});}
+});

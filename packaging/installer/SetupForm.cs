@@ -101,8 +101,8 @@ internal sealed class SetupForm : Form {
             foreach(var pair in previous) if(values.ContainsKey(pair.Key)) values[pair.Key].Text=pair.Value;
             return;
         }
-        Field("storeId",T("Şube kodu (merkez: virgülle ayır)","Filial-ID (Zentrale: kommagetrennt)"));
-        if(Role=="local") Field("storeName",T("Şube adı","Filialname"));
+        Field("storeId",T("Şube kodu * (örn. market01)","Filial-ID * (z. B. market01)"));
+        if(Role=="local") Field("storeName",T("Şube adı *","Filialname *"));
         Field("timezone",T("Saat dilimi","Zeitzone"),"Europe/Berlin");
         Field("host",T("Dinleme adresi","Listen-Adresse"),"127.0.0.1");
         Field("port","Port",Role=="local"?"8781":"8782");
@@ -187,6 +187,15 @@ internal sealed class SetupForm : Form {
         if((Directory.Exists(destination)||File.Exists(destination))&&!resume) {
             status.Text=T("Mevcut kurulum korunuyor. Üzerine yazılmadı.","Vorhandene Installation bleibt unverändert."); return;
         }
+        if(component!="client"){
+            string[] ids=component=="central"?V("storeId").Split(','):new[]{V("storeId")};
+            if(Array.Exists(ids,id=>!System.Text.RegularExpressions.Regex.IsMatch(id.Trim(),"^[A-Za-z0-9_-]{1,64}$")||id.Trim()=="demo")){
+                status.Text=SetupMessages.Explain("INVALID_ID",language.SelectedIndex==1);values["storeId"].Focus();return;
+            }
+            if(component=="local"&&String.IsNullOrWhiteSpace(V("storeName"))){
+                status.Text=SetupMessages.Explain("INVALID_TEXT",language.SelectedIndex==1);values["storeName"].Focus();return;
+            }
+        }
         var plan=component=="client"?null:Plan();
         if(MessageBox.Show(destination+"\n\n"+(resume?T("Yarım kalan yapılandırma yeniden denensin mi?","Unvollständige Konfiguration erneut versuchen?"):T("Yeni kurulum başlatılsın mı?","Neue Installation starten?")),Text,MessageBoxButtons.YesNo)!=DialogResult.Yes) return;
         busy=true; install.Enabled=false; service.Enabled=false; role.Enabled=false; language.Enabled=false; fields.Enabled=false;
@@ -194,7 +203,7 @@ internal sealed class SetupForm : Form {
         try {
             await Task.Run(delegate {
                 if(!resume) InstallFiles.Install(Path.Combine(root,InstallFiles.Source(component)),destination,component);
-                if(component!="client") Provisioning.Create(destination,component,plan);
+                if(component!="client") Provisioning.Create(destination,component,plan,Path.Combine(root,InstallFiles.Source(component)));
                 else Provisioning.CreateShortcut(destination);
             });
             installedTarget=destination; installedRole=component;
@@ -205,7 +214,7 @@ internal sealed class SetupForm : Form {
                 service.Enabled=health.Enabled=true;
             }
         } catch(Exception ex) {
-            status.Text=T("Kurulum tamamlanamadı; mevcut veriler silinmedi. ","Installation nicht abgeschlossen; vorhandene Daten bleiben erhalten. ")+ex.Message;
+            status.Text=T("Kurulum tamamlanamadı; mevcut veriler silinmedi. ","Installation nicht abgeschlossen; vorhandene Daten bleiben erhalten. ")+SetupMessages.Explain(ex.Message,language.SelectedIndex==1);
         } finally { busy=false; install.Enabled=true; role.Enabled=true; language.Enabled=true; fields.Enabled=true; RefreshFields(); }
     }
 }

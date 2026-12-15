@@ -10,7 +10,7 @@ import { gtinKey } from "../../packages/domain/barcode.mjs";
 const id=x=>{if(typeof x!=="string"||!/^[A-Za-z0-9_-]{1,64}$/.test(x)||["demo","__proto__","constructor","prototype"].includes(x))throw Error("INVALID_ID");return x;};
 const str=(x,n=200)=>{if(typeof x!=="string"||!x.trim()||x.length>n||/[\x00-\x1f]/.test(x))throw Error("INVALID_TEXT");return x.trim();};
 const num=(x,min=0,max=1000000000)=>{if(!/^\d+$/.test(String(x))||!Number.isSafeInteger(Number(x))||Number(x)<min||Number(x)>max)throw Error("INVALID_NUMBER");return Number(x);};
-const tz=x=>{new Intl.DateTimeFormat("en",{timeZone:x}).format();return x;};
+const tz=x=>{try{new Intl.DateTimeFormat("en",{timeZone:x}).format();return x;}catch{throw Error("INVALID_TIMEZONE");}};
 const secret=()=>randomBytes(32).toString("hex");
 const write=(path,value)=>writeFileSync(path,value,{mode:0o600,flag:"wx"});
 const readKey=path=>{const key=readFileSync(path,"utf8").trim();if(!/^[a-f0-9]{64}$/.test(key))throw Error("INVALID_STOCK_KEY");return key;};
@@ -86,6 +86,7 @@ export function provision(kind,dir,plan){
    });
    config.credentials=credentials;config.transfer=null;
    if(plan.transferEndpoint||plan.stockKeyPath){
+    if(!plan.transferEndpoint||!plan.stockKeyPath)throw Error("TRANSFER_PAIR_REQUIRED");
     const u=new URL(plan.transferEndpoint);if(u.protocol!=="https:"||u.username||u.password||u.hash||u.search||u.pathname!=="/api/v1/stock")throw Error("HTTPS_STOCK_ENDPOINT_REQUIRED");
     write(join(stage,"stock.key"),readKey(resolve(plan.stockKeyPath))+"\n");
     config.transfer={endpoint:u.href,actorId:owner,keyFile:join(dir,"stock.key")};

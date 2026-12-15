@@ -15,9 +15,10 @@ internal static class Provisioning {
         if (value.Contains("\"")) throw new ArgumentException("INVALID_PATH");
         return "\"" + value.TrimEnd('\\') + "\"";
     }
-    internal static void Create(string target, string role, Dictionary<string,object> plan) {
-        var info = new ProcessStartInfo(Path.Combine(target,"runtime","node.exe"),
-            Quote(Path.Combine(target,"apps","runtime","setup-bridge.mjs")) + " " + role + " " + Quote(Path.Combine(target,"data")));
+    internal static void Create(string target, string role, Dictionary<string,object> plan, string codeRoot=null) {
+        codeRoot=codeRoot??target;
+        var info = new ProcessStartInfo(Path.Combine(codeRoot,"runtime","node.exe"),
+            Quote(Path.Combine(codeRoot,"apps","runtime","setup-bridge.mjs")) + " " + role + " " + Quote(Path.Combine(target,"data")));
         info.UseShellExecute = false; info.CreateNoWindow = true; info.WorkingDirectory = target;
         info.RedirectStandardInput = true; info.RedirectStandardOutput = true; info.RedirectStandardError = true;
         info.StandardOutputEncoding = Encoding.UTF8; info.StandardErrorEncoding = Encoding.UTF8;
@@ -27,12 +28,17 @@ internal static class Provisioning {
             var json = new JavaScriptSerializer().Serialize(plan);
             byte[] bytes = Encoding.UTF8.GetBytes(json);
             child.StandardInput.BaseStream.Write(bytes, 0, bytes.Length);
-            child.StandardInput.Close();
+            // Close the byte stream directly; do not flush an unused text encoder into JSON.
+            child.StandardInput.BaseStream.Close();
             if (!child.WaitForExit(180000)) { child.Kill(); child.WaitForExit(); throw new Exception("SETUP_TIMEOUT"); }
             Task.WaitAll(output,error);
             if (child.ExitCode != 0 || !output.Result.Contains("KURULUM_OK")) {
-                string code = error.Result.Trim();
-                throw new Exception(System.Text.RegularExpressions.Regex.IsMatch(code,"^[A-Z0-9_]{1,100}$") ? code : "SETUP_FAILED");
+                var match=System.Text.RegularExpressions.Regex.Match(output.Result,@"(?m)^KURULUM_ERROR ([A-Z0-9_]{1,100})\r?$");
+                if(match.Success)throw new Exception(match.Groups[1].Value);
+                // Legacy bridge errors may coexist with experimental warnings.
+                var codes=error.Result.Split(new[]{'\r','\n'},StringSplitOptions.RemoveEmptyEntries);
+                string code=codes.Reverse().FirstOrDefault(x=>System.Text.RegularExpressions.Regex.IsMatch(x,"^[A-Z0-9_]{1,100}$"));
+                throw new Exception(code??"SETUP_PROCESS_FAILED");
             }
         }
     }

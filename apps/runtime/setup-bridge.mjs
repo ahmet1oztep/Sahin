@@ -13,6 +13,14 @@ try {
   console.log("KURULUM_OK");
 } catch (error) {
   const code = String(error.message);
-  console.error(/^[A-Z0-9_]{1,100}$/.test(code) ? code : "SETUP_FAILED");
+  // Machine-readable stdout is independent of Node's stderr warnings.
+  const safe=/^[A-Z0-9_]{1,100}$/.test(code)?code:
+    error instanceof SyntaxError?"INVALID_PLAN_JSON":
+    error.code==="ERR_INVALID_URL"?"INVALID_URL":
+    error.code==="ENOENT"?"INPUT_FILE_MISSING":
+    ["EPERM","EACCES"].includes(error.code)?"FILE_ACCESS_DENIED":
+    error.code==="ENOSPC"?"DISK_FULL":
+    error.code==="ERR_SQLITE_ERROR"?"DATABASE_SETUP_FAILED":"SETUP_FAILED";
+  console.log("KURULUM_ERROR "+safe);
   process.exitCode = 1;
 }
