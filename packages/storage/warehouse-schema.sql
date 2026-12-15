@@ -52,8 +52,8 @@ CREATE TRIGGER receipt_posting_no_delete BEFORE DELETE ON receipt_postings BEGIN
 -- Catalog settings and supplier-document snapshots.
 CREATE TABLE receiving_profiles(
  product_id TEXT PRIMARY KEY REFERENCES products(id),date_kind TEXT NOT NULL CHECK(date_kind IN('MHD','USE','NONE','UNKNOWN')),
- case_gtin TEXT,units_per_case INTEGER CHECK(typeof(units_per_case)='integer' AND units_per_case>0),
- last_cost_cents INTEGER CHECK(typeof(last_cost_cents)='integer' AND last_cost_cents>=0),
+ case_gtin TEXT,units_per_case INTEGER CHECK(units_per_case IS NULL OR (typeof(units_per_case)='integer' AND units_per_case>0)),
+ last_cost_cents INTEGER CHECK(last_cost_cents IS NULL OR (typeof(last_cost_cents)='integer' AND last_cost_cents>=0)),
  CHECK((case_gtin IS NULL)=(units_per_case IS NULL)));
 CREATE TABLE receipt_documents(receipt_id TEXT PRIMARY KEY REFERENCES receipts(id),content_hash TEXT NOT NULL,created_by TEXT NOT NULL REFERENCES staff(id),created_at TEXT NOT NULL);
 CREATE TRIGGER receipt_document_no_update BEFORE UPDATE ON receipt_documents BEGIN SELECT RAISE(ABORT,'immutable document'); END;
