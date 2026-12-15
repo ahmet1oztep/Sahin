@@ -11,5 +11,6 @@
   "count-schema.sql",
   "task-schema.sql",
   "receipt-import-schema.sql",
-  "pos-schema.sql"
+  "pos-schema.sql",
+  "pos-integrity-schema.sql"
 ]

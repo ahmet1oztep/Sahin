@@ -6,6 +6,6 @@ export function adaptPosDocument(document,context){
  if(document.status!=="finalized"||!["sale","return"].includes(document.kind)||!Array.isArray(document.lines))throw Error("INVALID_DOCUMENT");
  if(!context||typeof context!=="object")throw Error("TRUSTED_CONTEXT_REQUIRED");
  return {ignored:false,event:{actorId:context.actorId,storeId:context.storeId,sourceId:context.sourceId,at:context.at,
-  externalId:document.id,occurredAt:document.occurredAt,kind:document.kind,
+  sequence:document.sequence??null,externalId:document.id,occurredAt:document.occurredAt,kind:document.kind,
   lines:document.lines.map(l=>document.kind==="sale"?{lineRef:l.id,quantity:l.quantity,barcode:l.barcode,codeKind:l.codeKind,batchCode:l.batchCode}:{lineRef:l.id,quantity:l.quantity,originalExternalId:l.originalDocumentId,originalLineRef:l.originalLineId,batchCode:l.batchCode})}};
 }
