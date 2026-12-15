@@ -1,0 +1,46 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { DatabaseSync } from "node:sqlite";
+import { readFileSync } from "node:fs";
+import { createReceiptDraft,receiptSummary,rejectReceiptLine,closeReceipt } from "../packages/storage/receipt-drafts.mjs";
+import { approveReceiptLine,postReceiptLine } from "../packages/storage/receipt-service.mjs";
+function fixture(){
+ const db=new DatabaseSync(":memory:");
+ for(const f of ["schema.sql","management-schema.sql","governance-schema.sql","warehouse-schema.sql"])db.exec(readFileSync(new URL("../packages/storage/"+f,import.meta.url),"utf8"));
+ db.exec(`INSERT INTO stores(id,name) VALUES('s','Store');
+ INSERT INTO products(id,gtin,name_de,name_tr,price_cents) VALUES('p','4006381333931','Milch','Süt',200);
+ INSERT INTO receiving_profiles(product_id,date_kind) VALUES('p','USE');
+ INSERT INTO suppliers VALUES('sup','Supplier');
+ INSERT INTO staff(id,role) VALUES('w','warehouse'),('m','manager');
+ INSERT INTO staff_stores VALUES('w','s'),('m','s');`);
+ return {db,at:"2026-12-15T08:00:00Z"};
+}
+test("duplicate document, partial receipt, rejection, closure and incident trail",()=>{
+ const {db,at}=fixture();try{
+  const draft={actorId:"w",storeId:"s",supplierId:"sup",externalRef:"D-1",lines:[{productId:"p",quantity:12},{productId:"p",quantity:5}],at};
+  const {receiptId}=createReceiptDraft(db,draft);
+  assert.equal(createReceiptDraft(db,draft).receiptId,receiptId);
+  assert.throws(()=>createReceiptDraft(db,{...draft,lines:[{productId:"p",quantity:20}]}),/DOCUMENT_CONFLICT/);
+  const [l,missing]=receiptSummary(db,{actorId:"w",receiptId}).lines;
+  const request={actorId:"w",receiptId,lineId:l.id,receiptVersion:1,lineVersion:1,at,observed:{barcode:"4006381333931",unit:"each",quantity:12,countedUnits:10,batchCode:"A",expiryDate:"2026-12-22",dateConfirmed:true}};
+  assert.equal(postReceiptLine(db,request).status,"awaiting_approval");
+  postReceiptLine(db,request);
+  assert.equal(db.prepare("SELECT count(*) n FROM incidents").get().n,1);
+  assert.throws(()=>closeReceipt(db,{actorId:"m",receiptId,receiptVersion:1,at}),/UNRESOLVED/);
+  const {approvalId}=approveReceiptLine(db,{...request,actorId:"m"});
+  postReceiptLine(db,{...request,approvalId});
+  assert.equal(db.prepare("SELECT status FROM incidents").get().status,"resolved");
+  const reject={actorId:"m",receiptId,lineId:missing.id,receiptVersion:1,lineVersion:1,reasonCode:"missing",at};
+  assert.throws(()=>rejectReceiptLine(db,{...reject,actorId:"w"}),/FORBIDDEN/);
+  rejectReceiptLine(db,reject);
+  const done=closeReceipt(db,{actorId:"m",receiptId,receiptVersion:1,at});
+  assert.equal(done.status,"closed");assert.equal(done.expected,17);assert.equal(done.accepted,10);assert.equal(done.differences,2);
+  assert.equal(db.prepare("SELECT qty FROM lots").get().qty,10);
+ }finally{db.close();}
+});
+test("unknown profile rolls back entire document",()=>{
+ const {db,at}=fixture();try{
+  assert.throws(()=>createReceiptDraft(db,{actorId:"w",storeId:"s",supplierId:"sup",externalRef:"D-2",lines:[{productId:"p",quantity:12},{productId:"bad",quantity:2}],at}),/PRODUCT_PROFILE_REQUIRED/);
+  assert.equal(db.prepare("SELECT count(*) n FROM receipts").get().n,0);
+ }finally{db.close();}
+});

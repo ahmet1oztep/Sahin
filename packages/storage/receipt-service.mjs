@@ -4,26 +4,9 @@ import { createHash, randomUUID } from "node:crypto";
 import { requirePermission } from "../domain/permissions.mjs";
 import { planReceipt } from "../domain/receiving.mjs";
 import { auditEvent } from "../domain/audit.mjs";
+import { saveReceiptFindings, resolveReceiptFindings } from "./receipt-findings.mjs";
 
-function transaction(db, operation) {
-  db.exec("PRAGMA foreign_keys=ON");
-  db.exec("BEGIN IMMEDIATE");
-  try {
-    const result = operation();
-    db.exec("COMMIT");
-    return result;
-  } catch (error) {
-    db.exec("ROLLBACK");
-    throw error;
-  }
-}
-
-function actorFromDb(db, id) {
-  const row = db.prepare("SELECT * FROM staff WHERE id=?").get(id);
-  if (!row) throw Error("FORBIDDEN");
-  const storeIds = db.prepare("SELECT store_id FROM staff_stores WHERE staff_id=?").all(id).map(r=>r.store_id);
-  return { id:row.id, role:row.role, active:row.active===1, allStores:row.all_stores===1, storeIds };
-}
+import { transaction, actorFromDb, businessDay, writeAudit } from "./db-helpers.mjs";
 
 function context(db, request) {
   const receipt = db.prepare("SELECT r.*,s.timezone FROM receipts r JOIN stores s ON s.id=r.store_id WHERE r.id=?").get(request.receiptId);
@@ -32,13 +15,6 @@ function context(db, request) {
   const actor = actorFromDb(db,request.actorId);
   requirePermission(actor,"stock.receive",receipt.store_id);
   return { receipt,line,actor };
-}
-
-function businessDay(at,timezone) {
-  const d=new Date(at);
-  if(typeof at!=="string"||!at.endsWith("Z")||!Number.isFinite(d.getTime()))throw Error("INVALID_CLOCK");
-  const p=Object.fromEntries(new Intl.DateTimeFormat("en-CA",{timeZone:timezone,year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(d).map(x=>[x.type,x.value]));
-  return p.year+"-"+p.month+"-"+p.day;
 }
 
 function normalizedObservation(value) {
@@ -61,10 +37,6 @@ function readyInput(db,request,c) {
   const expected={...e,productId:line.product_id,expectedQty:line.expected_qty,gtin:product.gtin,internalCode:product.internal_code};
   const observed=normalizedObservation(request.observed);
   return {actor,storeId:receipt.store_id,deliveryId:receipt.id,lineId:line.id,expected,observed,asOf:businessDay(request.at,receipt.timezone),receiptVersion:receipt.version,lineVersion:line.version};
-}
-
-function writeAudit(db,event) {
-  db.prepare("INSERT INTO audit_events(id,actor_id,store_id,action,target_type,target_id,at_utc,before_json,after_json,correlation_id) VALUES(?,?,?,?,?,?,?,?,?,?)").run(event.id,event.actorId,event.storeId,event.action,event.targetType,event.targetId,event.at,event.before==null?null:JSON.stringify(event.before),event.after==null?null:JSON.stringify(event.after),event.correlationId);
 }
 
 function requestHash(request) {
@@ -109,7 +81,10 @@ export function postReceiptLine(db,request) {
       approval={...JSON.parse(a.snapshot_json),actor:actorFromDb(db,a.approved_by),receiptVersion:a.receipt_version,lineVersion:a.line_version,approvedOn:a.approved_on};
     }
     const plan=planReceipt({...input,approval});
-    if(plan.status!=="ready")return {status:plan.status,findings:plan.findings};
+    if(plan.status!=="ready"){
+      saveReceiptFindings(db,{receipt:c.receipt,line:c.line,actor:c.actor,findings:plan.findings,status:plan.status,at:request.at});
+      return {status:plan.status,findings:plan.findings};
+    }
     const e=plan.event;
     let lot=db.prepare("SELECT * FROM lots WHERE store_id=? AND product_id=? AND lot_code=?").get(e.storeId,e.productId,e.batchCode);
     if(lot&&(lot.expiry_date!==e.expiryDate||lot.date_kind!==e.dateKind))throw Error("LOT_DATE_CONFLICT");
@@ -124,6 +99,7 @@ export function postReceiptLine(db,request) {
     db.prepare("INSERT INTO receipt_postings(line_id,event_id,request_hash,observed_json,approval_id,posted_by,posted_at) VALUES(?,?,?,?,?,?,?)").run(c.line.id,e.id,hash,JSON.stringify(input.observed),request.approvalId??null,c.actor.id,request.at);
     writeAudit(db,auditEvent({id:"audit:"+e.id,actor:c.actor,action:"stock.receive",storeId:e.storeId,targetId:lot.id,at:request.at,before:{quantity:lot.qty},after:{quantity:lot.qty+e.delta},correlationId:c.receipt.id}));
     db.prepare("INSERT INTO integration_outbox(id,store_id,event_type,aggregate_id,payload_json,state,created_at) VALUES(?,?,?,?,?,'pending',?)").run("outbox:"+e.id,e.storeId,"stock.received",lot.id,JSON.stringify({eventId:e.id,lotId:lot.id,delta:e.delta}),request.at);
+    resolveReceiptFindings(db,{lineId:c.line.id,actorId:c.actor.id,at:request.at});
     return {status:"posted",eventId:e.id,replayed:false};
   });
 }

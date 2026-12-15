@@ -48,3 +48,18 @@ CREATE TABLE receipt_postings(
  approval_id TEXT REFERENCES receipt_approvals(id),posted_by TEXT NOT NULL REFERENCES staff(id),posted_at TEXT NOT NULL);
 CREATE TRIGGER receipt_posting_no_update BEFORE UPDATE ON receipt_postings BEGIN SELECT RAISE(ABORT,'immutable posting'); END;
 CREATE TRIGGER receipt_posting_no_delete BEFORE DELETE ON receipt_postings BEGIN SELECT RAISE(ABORT,'immutable posting'); END;
+
+-- Catalog settings and supplier-document snapshots.
+CREATE TABLE receiving_profiles(
+ product_id TEXT PRIMARY KEY REFERENCES products(id),date_kind TEXT NOT NULL CHECK(date_kind IN('MHD','USE','NONE','UNKNOWN')),
+ case_gtin TEXT,units_per_case INTEGER CHECK(typeof(units_per_case)='integer' AND units_per_case>0),
+ last_cost_cents INTEGER CHECK(typeof(last_cost_cents)='integer' AND last_cost_cents>=0),
+ CHECK((case_gtin IS NULL)=(units_per_case IS NULL)));
+CREATE TABLE receipt_documents(receipt_id TEXT PRIMARY KEY REFERENCES receipts(id),content_hash TEXT NOT NULL,created_by TEXT NOT NULL REFERENCES staff(id),created_at TEXT NOT NULL);
+CREATE TRIGGER receipt_document_no_update BEFORE UPDATE ON receipt_documents BEGIN SELECT RAISE(ABORT,'immutable document'); END;
+CREATE TRIGGER receipt_document_no_delete BEFORE DELETE ON receipt_documents BEGIN SELECT RAISE(ABORT,'immutable document'); END;
+CREATE TABLE receipt_rejections(line_id TEXT PRIMARY KEY REFERENCES receipt_lines(id),reason_code TEXT NOT NULL,decided_by TEXT NOT NULL REFERENCES staff(id),decided_at TEXT NOT NULL);
+CREATE TRIGGER receipt_rejection_no_update BEFORE UPDATE ON receipt_rejections BEGIN SELECT RAISE(ABORT,'immutable rejection'); END;
+CREATE TRIGGER receipt_rejection_no_delete BEFORE DELETE ON receipt_rejections BEGIN SELECT RAISE(ABORT,'immutable rejection'); END;
+CREATE TABLE receipt_line_incidents(line_id TEXT NOT NULL REFERENCES receipt_lines(id),incident_id TEXT NOT NULL UNIQUE REFERENCES incidents(id),code TEXT NOT NULL,PRIMARY KEY(line_id,code));
+CREATE INDEX receipt_lines_receipt ON receipt_lines(receipt_id);
