@@ -12,5 +12,6 @@
   "task-schema.sql",
   "receipt-import-schema.sql",
   "pos-schema.sql",
-  "pos-integrity-schema.sql"
+  "pos-integrity-schema.sql",
+  "campaign-publication-schema.sql"
 ]

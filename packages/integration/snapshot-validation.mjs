@@ -1,5 +1,6 @@
 // Validate every transferred row; never trust supplied availability arithmetic.
 import { stockAvailability } from "../core/availability.mjs";
+import { discountedCents } from "../core/money.mjs";
 import { requireDay } from "../core/calendar.mjs";
 const integer=n=>Number.isSafeInteger(n)&&n>=0;
 const text=(v,max=160)=>typeof v==="string"&&v.length>0&&v.length<=max;
@@ -30,6 +31,7 @@ export function validateSnapshot(s,{storeId,timezone,receivedAt}){
   if(["MHD","USE"].includes(r.dateKind))requireDay(r.expiryDate);else if(r.expiryDate!==null)throw Error("INVALID_DATE");
   const a=stockAvailability({qty:r.physical,heldQty:r.held,dateKind:r.dateKind,expiryDate:r.expiryDate},s.businessDate);
   if(["physical","held","available","blocked","review"].some(k=>r[k]!==a[k])||!integer(r.shelfAvailable)||!integer(r.checkoutAvailable)||r.shelfAvailable>r.checkoutAvailable||r.checkoutAvailable>r.available||r.offerEligible!==(r.batchVerified&&a.daysLeft!==null&&r.checkoutAvailable>0))throw Error("INVALID_AVAILABILITY");
+  if(r.offer!=null){const o=r.offer;if(!r.offerEligible||!text(o.campaignId)||!Number.isSafeInteger(o.percent)||o.percent<1||o.percent>100||o.basePriceCents!==r.priceCents||o.priceCents!==discountedCents(r.priceCents,o.percent)||o.priceCents>=r.priceCents)throw Error("INVALID_OFFER");}
   const p=JSON.stringify([r.gtin,r.internalCode,r.nameDe,r.nameTr,r.priceCents]);
   if(products.has(r.productId)&&products.get(r.productId)!==p)throw Error("INCONSISTENT_PRODUCT");
   products.set(r.productId,p);

@@ -21,9 +21,9 @@ export function approveCampaign({actor,campaign,policy=defaultCampaignPolicy,ack
  if(campaign.belowCost===null)throw Error("MISSING_COST");
  return {...campaign,status:"approved",approvalMode:"manual",approvedBy:actor.id,belowCostAcknowledged:campaign.belowCost===true&&acknowledgeBelowCost};
 }
-export function publishCampaign({actor,campaign,lot,asOf,currentPriceCents,netCostCents,vatBasisPoints,policy=defaultCampaignPolicy}){
- requirePermission(actor,"campaign.publish",campaign.storeId);validatePolicy(policy);
- if(campaign.status!=="approved"||lot?.id!==campaign.lotId||lot.storeId!==campaign.storeId||!eligible(lot,asOf))throw Error("NOT_PUBLISHABLE");
+export function campaignPriceStillValid({campaign,lot,asOf,currentPriceCents,netCostCents,vatBasisPoints,policy=defaultCampaignPolicy}){
+ validatePolicy(policy);
+ if(!["approved","published"].includes(campaign.status)||lot?.id!==campaign.lotId||lot.storeId!==campaign.storeId||!eligible(lot,asOf))throw Error("NOT_PUBLISHABLE");
  if(currentPriceCents!==campaign.basePriceCents)throw Error("PRICE_CHANGED");
  validateDiscount(campaign.percent);
  const gross=price(currentPriceCents,campaign.percent),n=net(gross,vatBasisPoints);
@@ -31,7 +31,13 @@ export function publishCampaign({actor,campaign,lot,asOf,currentPriceCents,netCo
  if(netCostCents!==campaign.netCostCents||vatBasisPoints!==campaign.vatBasisPoints)throw Error("COST_CHANGED_REAPPROVAL_REQUIRED");
  if(n<netCostCents&&(!policy.allowBelowCost||campaign.belowCostAcknowledged!==true))throw Error("BELOW_COST_NOT_ALLOWED");
  if(campaign.approvalMode==="policy"&&(policy.mode!=="automatic"||campaign.percent>policy.maxAutoDiscount))throw Error("POLICY_CHANGED");
- return {...campaign,status:"published",discountedPriceCents:gross,publishedBy:actor.id,publishedOn:asOf};
+ return gross;
+}
+export function publishCampaign({actor,campaign,...context}){
+ requirePermission(actor,"campaign.publish",campaign.storeId);
+ if(campaign.status!=="approved")throw Error("NOT_PUBLISHABLE");
+ const gross=campaignPriceStillValid({campaign,...context});
+ return {...campaign,status:"published",discountedPriceCents:gross,publishedBy:actor.id,publishedOn:context.asOf};
 }
 export function cancelCampaign({actor,campaign}){requirePermission(actor,"campaign.cancel",campaign.storeId);if(!["pending","approved","published"].includes(campaign.status))throw Error("INVALID_TRANSITION");return {...campaign,status:"cancelled",cancelledBy:actor.id};}
 export function isOfferVisible(campaign,lot,asOf){return campaign.status==="published"&&lot?.id===campaign.lotId&&lot.storeId===campaign.storeId&&eligible(lot,asOf);}
