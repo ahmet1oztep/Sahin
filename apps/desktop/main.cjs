@@ -21,7 +21,8 @@ function state() {
   if (!win || win.isDestroyed()) return;
   win.webContents.send("sahin:state", {
     maximized: win.isMaximized(), nativeFrame, status,
-    connected: !!workspace?.current && workspace.visible
+    connected: !!workspace?.current && workspace.visible,
+    quickOrigin: /^--quick-origin=http:\/\/127\.0\.0\.1:[0-9]{1,5}$/.test(process.argv.find(x=>x.startsWith("--quick-origin="))??"") ? process.argv.find(x=>x.startsWith("--quick-origin=")).slice(15) : null
   });
 }
 

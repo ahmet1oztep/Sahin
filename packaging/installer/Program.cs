@@ -12,19 +12,28 @@ internal static class Program {
                 InstallFiles.CheckPackage(root); InstallFiles.SelfTest(); CodeSwap.SelfTest(); ProvisioningSelfTest.Run(root); return 0;
             }
             if (Array.IndexOf(args,"--check-service") >= 0) { ServiceSetupSelfTest.Run(root); return 0; }
+            Application.EnableVisualStyles();
+            Application.SetCompatibleTextRenderingDefault(false);
+            if(Array.IndexOf(args,"--quick-open")>=0){QuickInstall.Open(QuickInstall.Root);return 0;}
+            if(Array.IndexOf(args,"--professional")<0){
+                InstallFiles.CheckPackage(root);
+                using(var quick=new QuickForm(root)){
+                    Application.Run(quick);
+                    if(quick.OpenQuick){QuickInstall.Open(QuickInstall.Root);return 0;}
+                    if(!quick.Professional)return 0;
+                }
+            }
             var identity = WindowsIdentity.GetCurrent();
             if (!new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator)) {
                 try {
                     var elevated=new System.Diagnostics.ProcessStartInfo(Application.ExecutablePath);
-                    elevated.UseShellExecute=true;elevated.Verb="runas";
+                    elevated.UseShellExecute=true;elevated.Verb="runas";elevated.Arguments="--professional";
                     System.Diagnostics.Process.Start(elevated);return 0;
                 } catch(System.ComponentModel.Win32Exception) {
                     MessageBox.Show("Kurulum için Windows yönetici onayı gerekir. / Die Einrichtung benötigt Windows-Administratorrechte.","Şahin");return 1;
                 }
             }
             InstallFiles.CheckPackage(root);
-            Application.EnableVisualStyles();
-            Application.SetCompatibleTextRenderingDefault(false);
             bool first;
             using(var mutex=new System.Threading.Mutex(true,@"Global\SahinInstaller",out first)){
                 if(!first){MessageBox.Show("Başka bir Şahin kurulumu çalışıyor. / Eine Sahin-Einrichtung läuft bereits.","Şahin");return 1;}
@@ -32,7 +41,7 @@ internal static class Program {
             }
             return 0;
         } catch (Exception ex) {
-            if (Array.IndexOf(args,"--check-package") >= 0 || Array.IndexOf(args,"--check-service") >= 0) { try { File.WriteAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"installer-test-error.txt"),ex.ToString()); } catch {} } else MessageBox.Show(ex.Message,"Şahin");
+            if (Array.IndexOf(args,"--check-package") >= 0 || Array.IndexOf(args,"--check-service") >= 0) { try { File.WriteAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"installer-test-error.txt"),ex.ToString()); } catch {} } else MessageBox.Show(SetupMessages.Explain(ex.Message,false)+"\n"+SetupMessages.Explain(ex.Message,true),"Şahin");
             return 1;
         }
     }

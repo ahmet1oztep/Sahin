@@ -43,6 +43,7 @@ document.querySelectorAll("[data-command]").forEach(button =>
   button.addEventListener("click", () => void api.command(button.dataset.command)));
 api.onState(state => {
   status = state.status;
+  if(state.quickOrigin)$("address").value=state.quickOrigin;
   document.body.dataset.connected = String(state.connected);
   document.body.dataset.native = String(state.nativeFrame);
   $("reload").disabled = $("disconnect").disabled = !state.connected;

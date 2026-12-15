@@ -5,7 +5,7 @@ Status: Entwicklungspaket; produktive Filialabnahme steht noch aus.
 
 ## Kurulum / Einrichtung
 ZIP'i ayrı bir klasöre tamamen açın. SahinKurulum.exe'yi yönetici olarak çalıştırın.
-ZIP vollständig in einen separaten Ordner entpacken. SahinKurulum.exe als Administrator starten.
+ZIP vollständig entpacken. SahinKurulum.exe normal öffnen; die Schnelleinrichtung braucht keine Administratorrechte.
 
 | Bileşen / Komponente | Hedef / Ziel |
 |---|---|
@@ -32,3 +32,7 @@ Reihenfolge: Zentrale, Filiale, Arbeitsplatz. Vor Aktualisierung separate geprü
 Mevcut aktarım/Excel sözleşmesi en çok 50.000 parti, ayrıca HTTP boyut sınırına tabidir. İşletme sonuçları gerçekleşmiş kayıtları gösterir, ispatlanmış nedensel tasarruf veya mali muhasebe değildir. Eski kod POS tutarlarını tanımıyorsa güncel kurulum yöneticisi geri dönüşü engeller. Eski kurulum yöneticileriyle bu kontrolü aşmayın.
 
 Ayrıntılı kurulum: 09-Kurulum-Rehberi/GERCEK-KURULUM.md. Kaynak kod, geliştirici rehberi ve testler: 10-Gelistirici-Kaynak-Kodlari. SURUM-BILGISI.txt paket commit'ini gösterir.
+
+## Hızlı kurulum / Schnelleinrichtung
+Market adı, yönetici kullanıcı adı ve parola girin. Kur ve başlat; masaüstünde Şahin Market kısayolu oluşur. Yerel sunucu kullanıcı oturumunda, yalnız bu bilgisayarda çalışır. Uygulama kapanınca sunucu kontrollü durur. Eski Program Files kurulumunu silmez veya kopyalamaz. Mevcut sunucu için profesyonel güncelleme/onarım seçin. Müdür Personel yönetiminden kod oluşturur; 15 dakikalık geçici parola ilk girişte değiştirilir.
+Filialname, Benutzername und Passwort eingeben; installieren und starten. Desktop-Verknüpfung Sahin Market. Lokaler Server läuft im Benutzerkonto und endet beim Schließen. Bestehende professionelle Installation bleibt erhalten; zur Aktualisierung professionelle Einrichtung wählen. Personalverwaltung erzeugt einen 15 Minuten gültigen Erstzugang.

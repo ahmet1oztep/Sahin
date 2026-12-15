@@ -129,6 +129,8 @@ internal sealed class SetupForm : Form {
         if(Role=="local") {
             Field("uiOrigin",T("Personel HTTPS adresi","Arbeitsplatz HTTPS-Adresse"));
             Field("ownerId",T("Yetkili kullanıcı","Eigentümer"),"owner");
+            Field("ownerPassword",T("Yönetici parolası (isteğe bağlı)","Administratorpasswort (optional)"));
+            values["ownerPassword"].UseSystemPasswordChar=true;
             Field("posId",T("POS makine kullanıcısı","POS-Konto"),"pos-terminal");
             Field("sourceId",T("POS kaynak kodu","POS-Quelle"),"pos-source");
             Field("staff",T("Personel TSV","Personal TSV"),"",true);
@@ -154,6 +156,7 @@ internal sealed class SetupForm : Form {
             var master=new Dictionary<string,string>();
             foreach(string key in new[]{"staff","suppliers","locations","products"}) master[key]=V(key);
             p["masterFiles"]=master;
+            if(!String.IsNullOrEmpty(values["ownerPassword"].Text))p["ownerPassword"]=values["ownerPassword"].Text;
         }
         return p;
     }

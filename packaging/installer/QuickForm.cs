@@ -1,0 +1,72 @@
+using System;
+using System.Drawing;
+using System.IO;
+using System.Windows.Forms;
+using System.Threading.Tasks;
+
+internal sealed class QuickForm:Form {
+    readonly string package;
+    readonly TextBox name=new TextBox(),actor=new TextBox(),password=new TextBox(),confirm=new TextBox();
+    readonly ComboBox language=new ComboBox();
+    readonly Label headline=new Label(),description=new Label(),status=new Label();
+    readonly Label nameLabel=new Label(),actorLabel=new Label(),passwordLabel=new Label(),confirmLabel=new Label();
+    readonly Button install=new Button(),professional=new Button();
+    readonly FlowLayoutPanel fields=new FlowLayoutPanel();
+    bool busy;
+    string T(string a,string b){return language.SelectedIndex==1?b:a;}
+    internal bool OpenQuick {get;private set;}
+    internal bool Professional {get;private set;}
+    internal QuickForm(string package){
+        this.package=package;Text="Şahin Market";StartPosition=FormStartPosition.CenterScreen;
+        Size=new Size(570,550);MinimumSize=new Size(510,470);Font=new Font("Segoe UI",11);
+        var layout=new FlowLayoutPanel{Dock=DockStyle.Fill,FlowDirection=FlowDirection.TopDown,WrapContents=false,AutoScroll=true,Padding=new Padding(24)};
+        language.DropDownStyle=ComboBoxStyle.DropDownList;language.Items.AddRange(new object[]{"Türkçe","Deutsch"});language.SelectedIndex=0;
+        headline.AutoSize=true;headline.Font=new Font("Segoe UI",24,FontStyle.Bold);
+        description.AutoSize=true;description.MaximumSize=new Size(465,0);
+        status.AutoSize=true;status.MaximumSize=new Size(465,0);
+        fields.AutoSize=true;fields.FlowDirection=FlowDirection.TopDown;fields.WrapContents=false;
+        Add(nameLabel,name);Add(actorLabel,actor);Add(passwordLabel,password);Add(confirmLabel,confirm);
+        actor.Text="owner";name.MaxLength=100;actor.MaxLength=64;password.MaxLength=confirm.MaxLength=128;
+        password.UseSystemPasswordChar=confirm.UseSystemPasswordChar=true;
+        install.AutoSize=professional.AutoSize=true;install.Height=40;
+        layout.Controls.Add(language);layout.Controls.Add(headline);layout.Controls.Add(description);layout.Controls.Add(fields);layout.Controls.Add(install);layout.Controls.Add(professional);layout.Controls.Add(status);
+        Controls.Add(layout);AcceptButton=install;
+        language.SelectedIndexChanged+=delegate{Translate();};
+        professional.Click+=delegate{Professional=true;Close();};
+        install.Click+=async delegate{await Install();};
+        FormClosing+=delegate(object sender,FormClosingEventArgs e){if(busy)e.Cancel=true;};
+        Translate();
+    }
+    void Add(Label label,TextBox box){label.AutoSize=true;box.Width=350;fields.Controls.Add(label);fields.Controls.Add(box);}
+    void Translate(){
+        bool existing=QuickInstall.Configured(QuickInstall.Root),professionalExists=QuickInstall.ProfessionalExists();
+        headline.Text=T("Şahin'e hoş geldiniz","Willkommen bei Sahin");
+        description.Text=professionalExists?T("Mevcut market sunucunuz korunuyor. Yönetici kurulumu ile güncelleyebilir veya mevcut personel uygulamasını açabilirsiniz.","Ihr bestehender Filialserver bleibt erhalten. Über die professionelle Einrichtung aktualisieren oder den vorhandenen Arbeitsplatz öffnen."):existing?T("Marketiniz hazır. Şahin'i açın.","Ihre Filiale ist bereit. Sahin öffnen."):T("Marketinizi kurun. Windows yönetici izni gerekmez.","Filiale einrichten. Keine Windows-Administratorrechte erforderlich.");
+        nameLabel.Text=T("Market adı","Filialname");actorLabel.Text=T("Yönetici kullanıcı adı","Benutzername der Leitung");
+        passwordLabel.Text=T("Parola (en az 12 karakter)","Passwort (mindestens 12 Zeichen)");confirmLabel.Text=T("Parola tekrar","Passwort wiederholen");
+        fields.Visible=!existing&&!professionalExists;
+        install.Text=professionalExists?T("Mevcut kurulumu aç","Bestehende Installation öffnen"):existing?T("Şahin'i aç","Sahin öffnen"):T("Kur ve başlat","Installieren und starten");
+        professional.Text=T("Profesyonel sunucu / mevcut kurulumu güncelle","Professioneller Server / Installation aktualisieren");
+    }
+    async Task Install(){
+        if(busy)return;
+        if(QuickInstall.ProfessionalExists()){Professional=true;Close();return;}
+        bool existing=QuickInstall.Configured(QuickInstall.Root);
+        string n=name.Text.Trim(),a=actor.Text.Trim(),p=password.Text;
+        if(!existing){
+            if(n.Length==0||!System.Text.RegularExpressions.Regex.IsMatch(a,"^[A-Za-z0-9_-]{1,64}$")||a=="demo"||a=="pos-terminal"){
+                status.Text=T("Market adı ve kullanıcı adını kontrol edin.","Filialname und Benutzername prüfen.");return;}
+            if(p.Length<12||p!=confirm.Text||!System.Text.RegularExpressions.Regex.IsMatch(p,@"^[\x20-\x7e]{12,128}$")){
+                status.Text=T("En az 12 karakterli eşleşen parola girin (ASCII karakterler).","Übereinstimmendes Passwort mit mindestens 12 ASCII-Zeichen eingeben.");return;}
+        }
+        busy=true;install.Enabled=professional.Enabled=fields.Enabled=language.Enabled=false;
+        status.Text=T("Market hazırlanıyor…","Filiale wird vorbereitet…");
+        try{
+            await Task.Run(delegate{QuickInstall.Prepare(package,QuickInstall.Root,n,a,p);});
+            QuickInstall.Shortcut(QuickInstall.Root);
+            password.Clear();confirm.Clear();OpenQuick=true;
+        }catch(Exception ex){status.Text=SetupMessages.Explain(ex.Message,language.SelectedIndex==1);}
+        finally{busy=false;install.Enabled=professional.Enabled=fields.Enabled=language.Enabled=true;}
+        if(OpenQuick)Close();
+    }
+}

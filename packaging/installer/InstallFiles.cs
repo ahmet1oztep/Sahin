@@ -85,7 +85,7 @@ internal static class InstallFiles {
         return File.Exists(marker) && (File.GetAttributes(marker)&FileAttributes.ReparsePoint)==0 &&
             File.ReadAllText(marker)==role && File.Exists(Path.Combine(target,Executable(role)));
     }
-    internal static void Install(string source, string target, string role=null) {
+    internal static void Install(string source, string target, string role=null,bool userMode=false) {
         if(role!=null)RequireNotInterrupted(target);
         if (Directory.Exists(target) || File.Exists(target)) throw new IOException("DESTINATION_EXISTS");
         if (Directory.Exists(Path.Combine(source, "data"))) throw new IOException("SOURCE_CONTAINS_DATA");
@@ -95,7 +95,7 @@ internal static class InstallFiles {
         string staging = Path.Combine(parent, ".sahin-install-" + Guid.NewGuid().ToString("N"));
         try {
             Directory.CreateDirectory(staging);
-            if(role=="local"||role=="central") ProtectServer(staging);
+            if(!userMode&&(role=="local"||role=="central")) ProtectServer(staging);
             CopyTree(source, staging);
             if(role!=null) {
                 File.WriteAllText(Path.Combine(staging,".sahin-install-role"),role);
