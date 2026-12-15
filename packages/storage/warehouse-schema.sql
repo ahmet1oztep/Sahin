@@ -13,3 +13,15 @@ CREATE TRIGGER incident_event_no_delete BEFORE DELETE ON incident_events BEGIN S
 CREATE TABLE stock_corrections(event_id TEXT PRIMARY KEY REFERENCES stock_events(id),original_event_id TEXT NOT NULL REFERENCES stock_events(id),actor_id TEXT NOT NULL REFERENCES staff(id),reason_code TEXT NOT NULL,CHECK(event_id!=original_event_id));
 CREATE TABLE lot_locations(lot_id TEXT NOT NULL REFERENCES lots(id),location_code TEXT NOT NULL,qty INTEGER NOT NULL CHECK(qty>=0),PRIMARY KEY(lot_id,location_code));
 CREATE TABLE integration_outbox(id TEXT PRIMARY KEY,store_id TEXT NOT NULL REFERENCES stores(id),event_type TEXT NOT NULL,aggregate_id TEXT NOT NULL,payload_json TEXT NOT NULL CHECK(json_valid(payload_json)),state TEXT NOT NULL CHECK(state IN('pending','sent','failed')),attempts INTEGER NOT NULL DEFAULT 0 CHECK(attempts>=0),created_at TEXT NOT NULL);
+
+-- Exact movement-to-receipt association and scope.
+CREATE TRIGGER receipt_event_insert BEFORE INSERT ON receipt_lines WHEN NEW.status='accepted' AND NOT EXISTS(SELECT 1 FROM stock_events e WHERE e.id=NEW.stock_event_id AND e.lot_id=NEW.lot_id AND e.kind='RECEIPT' AND e.delta=NEW.received_qty) BEGIN SELECT RAISE(ABORT,'receipt event mismatch'); END;
+CREATE TRIGGER receipt_event_update BEFORE UPDATE ON receipt_lines WHEN NEW.status='accepted' AND NOT EXISTS(SELECT 1 FROM stock_events e WHERE e.id=NEW.stock_event_id AND e.lot_id=NEW.lot_id AND e.kind='RECEIPT' AND e.delta=NEW.received_qty) BEGIN SELECT RAISE(ABORT,'receipt event mismatch'); END;
+CREATE TRIGGER receipt_line_accepted_immutable BEFORE UPDATE ON receipt_lines WHEN OLD.status='accepted' BEGIN SELECT RAISE(ABORT,'accepted receipt immutable'); END;
+CREATE TRIGGER receipt_line_accepted_no_delete BEFORE DELETE ON receipt_lines WHEN OLD.status='accepted' BEGIN SELECT RAISE(ABORT,'accepted receipt immutable'); END;
+CREATE TRIGGER receipt_scope_immutable BEFORE UPDATE OF store_id,supplier_id,external_ref ON receipts BEGIN SELECT RAISE(ABORT,'immutable receipt identity'); END;
+CREATE TRIGGER incident_store_insert BEFORE INSERT ON incidents WHEN NOT EXISTS(SELECT 1 FROM receipts r WHERE r.id=NEW.receipt_id AND r.store_id=NEW.store_id) BEGIN SELECT RAISE(ABORT,'incident store mismatch'); END;
+CREATE TRIGGER incident_scope_immutable BEFORE UPDATE OF store_id,receipt_id ON incidents BEGIN SELECT RAISE(ABORT,'immutable incident scope'); END;
+CREATE TRIGGER correction_event_insert BEFORE INSERT ON stock_corrections WHEN NOT EXISTS(SELECT 1 FROM stock_events e JOIN stock_events o ON o.lot_id=e.lot_id WHERE e.id=NEW.event_id AND o.id=NEW.original_event_id AND e.kind='ADJUSTMENT') BEGIN SELECT RAISE(ABORT,'correction event mismatch'); END;
+CREATE TRIGGER correction_no_update BEFORE UPDATE ON stock_corrections BEGIN SELECT RAISE(ABORT,'immutable correction'); END;
+CREATE TRIGGER correction_no_delete BEFORE DELETE ON stock_corrections BEGIN SELECT RAISE(ABORT,'immutable correction'); END;

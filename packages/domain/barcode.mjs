@@ -32,3 +32,15 @@ export function matchScan(scan,catalog){
  const matches=catalog.filter(p=>gtinKey(p.gtin)===key);
  return matches.length===1?{status:"matched",item:matches[0]}:{status:matches.length?"ambiguous":"unknown"};
 }
+
+// Explicit internal codes and canonical GTIN keys.
+export function catalogCode(raw, kind = "auto") {
+  if (typeof raw !== "string") return null;
+  const code = raw.trim();
+  if (!/^[A-Za-z0-9._-]{1,64}$/.test(code)) return null;
+  if (kind === "internal") return { kind, key: "internal:" + code };
+  const gtin = gtinKey(code);
+  if (gtin) return { kind: "gtin", key: "gtin:" + gtin };
+  if (kind === "gtin" || /^(?:\d{8}|\d{12,14})$/.test(code)) return null;
+  return { kind: "internal", key: "internal:" + code };
+}

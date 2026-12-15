@@ -1,5 +1,6 @@
 // Import boundary: normalize external data; never write source systems.
 // Importgrenze: Fremddaten prüfen, Quellsystem unverändert lassen.
+import { catalogCode } from "../domain/barcode.mjs";
 const aliases={
  externalId:["artikelnummer","artikelnr","artikel nr","product id","product_id","sku","ürün kodu","urun kodu","stok kodu","id"],
  barcode:["ean","gtin","barcode","strichcode","barkod","ean13"],
@@ -31,11 +32,11 @@ export function previewCatalog(raw,overrides={}){
  const seenIds=new Set(),seenBarcodes=new Set();const rows=records.map((r,i)=>{
  const errors=[];const entry=Object.fromEntries(Object.entries(idx).map(([k,n])=>[k,String(r[n]??"").trim()]));
  if(r.length!==headers.length)errors.push("columns");
- if(!entry.externalId||entry.externalId.length>80)errors.push("id");if(!/^[A-Za-z0-9._-]{1,64}$/.test(entry.barcode))errors.push("barcode");
+ if(!entry.externalId||entry.externalId.length>80)errors.push("id");const barcode=catalogCode(entry.barcode);if(!barcode)errors.push("barcode");
  if(!entry.name||entry.name.length>200)errors.push("name");const priceCents=parsePrice(entry.price);if(priceCents===null)errors.push("price");
- if(seenIds.has(entry.externalId)||seenBarcodes.has(entry.barcode))errors.push("duplicate");
- if(entry.externalId)seenIds.add(entry.externalId);if(entry.barcode)seenBarcodes.add(entry.barcode);
- return {...entry,priceCents,line:i+2,errors};
+ if(seenIds.has(entry.externalId)||barcode&&seenBarcodes.has(barcode.key))errors.push("duplicate");
+ if(entry.externalId)seenIds.add(entry.externalId);if(barcode)seenBarcodes.add(barcode.key);
+ return {...entry,barcodeKind:barcode?.kind??null,barcodeKey:barcode?.key??null,priceCents,line:i+2,errors};
  });
  return {headers,mapping,missing:[],rows,accepted:rows.filter(r=>!r.errors.length).length,rejected:rows.filter(r=>r.errors.length).length,unmapped:false};
 }
