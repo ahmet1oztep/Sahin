@@ -1,7 +1,8 @@
+import { acceptDailyWorkbook } from "./daily-workbook.mjs";
 import { acceptWorkbook,mime } from "./stock-workbook.mjs";
 import { emailSettings,initEmail,subscriptionRoute } from "./email-channel.mjs";
 import { renderCustomer } from "../preview/customer-view.mjs";
-import { htmlReply } from "./local-app.mjs";
+import { htmlReply } from "./ui/shell.mjs";
 import { realpathSync,statSync,readFileSync } from "node:fs";
 import { resolve,relative,extname,isAbsolute } from "node:path";
 import { binaryBody,body,reply,serverFor,handleError } from "./http.mjs";
@@ -32,12 +33,13 @@ export function centralServer(db,config){
     }catch{return reply(res,404,{error:"NOT_FOUND"});}
    }
    if(req.method==="GET"&&u.pathname==="/api/v1/offers")return reply(res,200,publicOffers(db,{storeId:u.searchParams.get("store")??"",at}));
-   if(req.method==="POST"&&["/api/v1/stock","/api/v1/stock.xlsx"].includes(u.pathname)){
+   if(req.method==="POST"&&["/api/v1/stock","/api/v1/stock.xlsx","/api/v1/daily-stock"].includes(u.pathname)){
     const storeId=req.headers["x-sahin-store"],signature=req.headers["x-sahin-signature"];
     const env=typeof storeId==="string"&&Object.hasOwn(config.storeKeyEnvs??{},storeId)?config.storeKeyEnvs[storeId]:null;
     const keyPath=typeof storeId==="string"&&Object.hasOwn(config.storeKeyFiles??{},storeId)?config.storeKeyFiles[storeId]:null;
     const key=keyPath?readFileSync(keyPath,"utf8").trim():env?process.env[env]:null;
     if(!key)return reply(res,401,{error:"UNAUTHORIZED"});
+    if(u.pathname==="/api/v1/daily-stock"){if(!config.spreadsheetDir)return reply(res,415,{error:"WORKBOOK_NOT_CONFIGURED"});return reply(res,200,acceptDailyWorkbook(db,{storeId,json:await body(req,32*1024*1024),signature,key,dir:config.spreadsheetDir,at}));}
     if(u.pathname.endsWith(".xlsx")){if(!config.spreadsheetDir||req.headers["content-type"]!==mime)return reply(res,415,{error:"WORKBOOK_NOT_CONFIGURED"});return reply(res,200,acceptWorkbook(db,{storeId,revision:Number(req.headers["x-sahin-revision"]),bytes:await binaryBody(req,16*1024*1024),signature,key,dir:config.spreadsheetDir}));}
     const json=await body(req);
     if(config.recoveryPending){

@@ -53,7 +53,7 @@ export function staffMaintenance(db,dir,config,{ownerId,ownerToken,action,actorI
 function verifyDb(path,kind,config){
  const db=new DatabaseSync(path,{readOnly:true});
  try{
-  if(db.prepare("PRAGMA user_version").get().user_version!==1||db.prepare("PRAGMA integrity_check").get().integrity_check!=="ok"||db.prepare("PRAGMA foreign_key_check").all().length)throw Error("BACKUP_INVALID");
+  if(![1,2].includes(db.prepare("PRAGMA user_version").get().user_version)||db.prepare("PRAGMA integrity_check").get().integrity_check!=="ok"||db.prepare("PRAGMA foreign_key_check").all().length)throw Error("BACKUP_INVALID");
   if(kind==="local"&&!db.prepare("SELECT id FROM stores WHERE id=?").get(config.storeId))throw Error("BACKUP_SCOPE_MISMATCH");
   if(kind==="central"){const expected=Object.keys(config.storeKeyFiles??config.storeKeyEnvs??{}).sort(),actual=db.prepare("SELECT id FROM central_stores ORDER BY id").all().map(x=>x.id);if(JSON.stringify(expected)!==JSON.stringify(actual))throw Error("BACKUP_SCOPE_MISMATCH");}
  }finally{db.close();}

@@ -2,7 +2,7 @@
 import { createHash,createHmac,randomBytes,timingSafeEqual } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { body } from "./http.mjs";
-import { htmlReply,esc,shell } from "./local-app.mjs";
+import { htmlReply,esc,shell } from "./ui/shell.mjs";
 import { setOfferSubscription } from "../../packages/storage/offer-subscriptions.mjs";
 import { queueOfferNotifications,nextOfferNotification,validateNotificationClaim,recordNotificationResult } from "../../packages/storage/offer-notifications.mjs";
 import { transaction } from "../../packages/storage/db-helpers.mjs";
@@ -94,15 +94,18 @@ export function startEmailLoop(db,c,{send=sendEmail}={}){
    for(const s of db.prepare("SELECT id FROM central_stores WHERE active=1").all())queueOfferNotifications(db,{storeId:s.id,at});
    // Provider idempotency window is finite: never retry an old marketing message past 12h.
    db.prepare("UPDATE offer_notifications SET state='cancelled' WHERE state='pending' AND created_at<?").run(new Date(Date.parse(at)-12*3600000).toISOString());
-   const job=nextOfferNotification(db,{at});if(!job)return;
+   // Bound each tick to 30 messages; the provider remains the rate-limit authority.
+   for(let i=0;i<30&&!stopped;i++){
+   const job=nextOfferNotification(db,{at:new Date().toISOString()});if(!job)break;
    const contact=db.prepare("SELECT * FROM email_contacts WHERE id=? AND verified_at IS NOT NULL AND withdrawn_at IS NULL").get(job.subscriptionId);
    const current=validateNotificationClaim(db,{id:job.id,claimToken:job.claimToken,at:new Date().toISOString()});
-   if(!contact||!current){if(!contact)db.prepare("UPDATE offer_notifications SET state='cancelled' WHERE id=? AND claim_token=?").run(job.id,job.claimToken);return;}
+   if(!contact||!current){if(!contact)db.prepare("UPDATE offer_notifications SET state='cancelled' WHERE id=? AND claim_token=?").run(job.id,job.claimToken);continue;}
    const o=current.offer,tr=current.language==="tr";
    const subject=tr?"Şahin — güncel fırsat":"Sahin — aktuelles Angebot",price=new Intl.NumberFormat(tr?"tr-TR":"de-DE",{style:"currency",currency:"EUR"}).format(o.priceCents/100);
    const text=o.name+" · "+price+" (−"+o.percent+"%)\n"+(tr?"Ürün tarihi: ":"Produktdatum: ")+o.expiryDate+"\n"+c.publicOrigin+"/customer?"+new URLSearchParams({store:current.storeId,lang:current.language})+"\n"+(tr?"Abonelikten çık: ":"Abmelden: ")+link(c,contact,"unsubscribe");
    let accepted=false;try{accepted=await send(c,{to:contact.email,subject,text,id:current.id});}catch{}
    recordNotificationResult(db,{id:job.id,claimToken:job.claimToken,at:new Date().toISOString(),accepted});
+   }
   }catch{console.error("EMAIL_WORKER_FAILED");}finally{busy=false;}
  };
  const timer=setInterval(tick,15000);timer.unref();void tick();return ()=>{stopped=true;clearInterval(timer);};

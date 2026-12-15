@@ -6,3 +6,12 @@ CREATE TRIGGER central_snapshot_no_update BEFORE UPDATE ON central_snapshots WHE
 CREATE TRIGGER central_snapshot_no_delete BEFORE DELETE ON central_snapshots BEGIN SELECT RAISE(ABORT,'immutable snapshot'); END;
 
 CREATE TABLE central_source_highwater(store_id TEXT NOT NULL REFERENCES central_stores(id),source_id TEXT NOT NULL,through_seq INTEGER NOT NULL CHECK(through_seq>=0),PRIMARY KEY(store_id,source_id));
+
+-- Historical workbooks are not a source of live offers.
+CREATE TABLE IF NOT EXISTS central_workbook_archive(
+ store_id TEXT NOT NULL REFERENCES central_stores(id),
+ business_date TEXT NOT NULL,
+ revision INTEGER NOT NULL CHECK(revision>0),
+ digest TEXT NOT NULL,
+ PRIMARY KEY(store_id,business_date)
+);

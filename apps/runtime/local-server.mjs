@@ -1,8 +1,7 @@
 import { readStockModel } from "../../packages/storage/stock-read-model.mjs";
 import { expiryDiscountSuggestion } from "../../packages/core/expiry-discount.mjs";
 import { requireDay } from "../../packages/core/calendar.mjs";
-import { stockWorkbook } from "../../packages/integration/stock-xlsx.mjs";
-import { archiveWorkbook,sendWorkbook } from "./stock-workbook.mjs";
+import { captureDailyWorkbook,deliverDailyWorkbook } from "./daily-workbook.mjs";
 import { readFileSync } from "node:fs";
 import { localApp } from "./local-app.mjs";
 // Authenticated role-specific API. No browser-supplied actor, store or trusted clock.
@@ -55,7 +54,8 @@ export function localServer(db,config){
    for(const [key,table] of [["lotId","lots"],["receiptId","receipts"],["campaignId","campaigns"]]){
     if(data[key]!=null&&!db.prepare("SELECT id FROM "+table+" WHERE id=? AND store_id=?").get(data[key],storeId))throw Error("FORBIDDEN");
    }
-   return reply(res,200,run(db,{...data,actorId:actor.id,storeId,at}));
+   const context={...data,actorId:actor.id,storeId,at};
+    return reply(res,200,input.action==="stock.export"?exportStockSnapshot(db,context,{revisionFloor:config.exportRevisionFloor??0}):run(db,context));
   }catch(e){handleError(res,e);}
  });
  return server;
@@ -64,20 +64,21 @@ export function startTransferLoop(db,config){
  if(!config.transfer?.endpoint)return ()=>{};
  const c=config.transfer,key=c.keyFile?readFileSync(c.keyFile,"utf8").trim():process.env[c.keyEnv??"SAHIN_STOCK_KEY"];
  if(!key||Buffer.byteLength(key)<32)throw Error("SIGNING_KEY_REQUIRED");
- const sendJson=createStockHttpSender(c.endpoint);let busy=false,lastHour="";
- const send=async payload=>{
-  const ack=await sendJson(payload),s=JSON.parse(payload.json),hour=s.businessDate+"/"+s.capturedAt.slice(0,13);
-  if(config.spreadsheetDir&&hour!==lastHour){
-   const bytes=stockWorkbook(s);archiveWorkbook(config.spreadsheetDir,s,bytes);
-   await sendWorkbook(c.endpoint,{storeId:s.storeId,revision:s.revision,bytes,key});lastHour=hour;
-  }
-  return ack;
+ const send=createStockHttpSender(c.endpoint);let busy=false,stopped=false;
+ const tick=async()=>{
+  if(busy||stopped)return;
+  busy=true;
+  try{
+   const r={actorId:c.actorId,storeId:config.storeId,at:new Date().toISOString()};
+   queueStockTransfer(db,r,{revisionFloor:config.exportRevisionFloor??0});
+   if(config.spreadsheetDir)captureDailyWorkbook(db,r.storeId,config.spreadsheetDir);
+   // The latest live snapshot must not wait for a historical spreadsheet.
+   await deliverLatestStock(db,r,{key,send});
+   if(config.spreadsheetDir&&!stopped)await deliverDailyWorkbook(db,{storeId:r.storeId,endpoint:c.endpoint,key,dir:config.spreadsheetDir});
+  }catch(error){console.error("STOCK_TRANSFER_FAILED",error.code??error.message?.match(/^[A-Z0-9_]+$/)?.[0]??"INTERNAL");}
+  finally{busy=false;}
  };
- const tick=async()=>{if(busy)return;busy=true;try{
-  const r={actorId:c.actorId,storeId:config.storeId,at:new Date().toISOString()};
-  queueStockTransfer(db,r,{revisionFloor:config.exportRevisionFloor??0});await deliverLatestStock(db,r,{key,send});
- }catch{console.error("Stock transfer tick failed; inspect local configuration and delivery journal.");}finally{busy=false;}};
- const timer=setInterval(tick,60000);void tick();return ()=>clearInterval(timer);
+ const timer=setInterval(tick,60000);void tick();return ()=>{stopped=true;clearInterval(timer);};
 }
 
 export function prepareDueCampaigns(db,config,at){
@@ -89,12 +90,15 @@ export function prepareDueCampaigns(db,config,at){
  if(!store)return {prepared:0,skipped:0};
  const asOf=businessDay(at,store.timezone),model=readStockModel(db,{storeId,asOf,at});
  if(!model.publicationReady)return {prepared:0,skipped:0};
- const previous=new Set(db.prepare("SELECT lot_id FROM campaigns WHERE store_id=? AND (status IN('pending','approved','published') OR proposed_on=?)").all(storeId,asOf).map(c=>c.lot_id));
+ // A manual cancellation stays respected for this business day. An active proposal is
+ // re-evaluated by the existing service, including yesterday's published price evidence.
+ const cancelledToday=new Set(db.prepare("SELECT lot_id FROM campaigns WHERE store_id=? AND status='cancelled' AND proposed_on=?").all(storeId,asOf).map(c=>c.lot_id));
+ const active=new Map(db.prepare("SELECT * FROM campaigns WHERE store_id=? AND status IN('pending','approved','published')").all(storeId).map(c=>[c.lot_id,c]));
  let prepared=0,skipped=0;
  for(const r of model.rows){
-  if(!r.offerEligible||previous.has(r.lotId)||expiryDiscountSuggestion(requireDay(r.expiryDate)-requireDay(asOf),r.checkoutAvailable)===null)continue;
+  if(!r.offerEligible||(!active.has(r.lotId)&&cancelledToday.has(r.lotId))||expiryDiscountSuggestion(requireDay(r.expiryDate)-requireDay(asOf),r.checkoutAvailable)===null)continue;
   if(prepared+skipped>=100)break;
-  try{prepareExpiryCampaign(db,{actorId,storeId,lotId:r.lotId,at});prepared++;}
+  try{const previous=active.get(r.lotId);const proposal=prepareExpiryCampaign(db,{actorId,storeId,lotId:r.lotId,at});if(proposal.id!==previous?.id)prepared++;}
   catch(e){if(!["LOT_INELIGIBLE","STOCK_NOT_READY","NO_EFFECTIVE_DISCOUNT","NO_EXPIRY_DISCOUNT"].includes(e.message))throw e;skipped++;}
  }
  return {prepared,skipped};

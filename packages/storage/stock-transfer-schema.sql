@@ -6,3 +6,14 @@ CREATE TRIGGER stock_transfer_immutable BEFORE UPDATE ON stock_transfers WHEN NO
 CREATE TRIGGER stock_transfer_no_delete BEFORE DELETE ON stock_transfers BEGIN SELECT RAISE(ABORT,'immutable transfer'); END;
 
 CREATE TABLE stock_delivery_gate(store_id TEXT PRIMARY KEY REFERENCES stores(id),attempts INTEGER NOT NULL DEFAULT 0,next_at TEXT NOT NULL,claim_token TEXT,lease_until TEXT);
+
+-- A daily archive survives supersession of the real-time snapshot and restarts.
+CREATE TABLE IF NOT EXISTS daily_workbook_queue(
+ store_id TEXT NOT NULL REFERENCES stores(id),
+ business_date TEXT NOT NULL,
+ revision INTEGER NOT NULL CHECK(revision>0),
+ snapshot_json TEXT NOT NULL CHECK(json_valid(snapshot_json)),
+ archived_revision INTEGER NOT NULL DEFAULT 0,
+ sent_revision INTEGER NOT NULL DEFAULT 0,
+ PRIMARY KEY(store_id,business_date)
+);
