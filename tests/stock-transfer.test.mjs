@@ -16,9 +16,15 @@ test("transfer survives failed send, retries exact payload and archives daily CS
  assert.equal(queueStockTransfer(db,r).revision,1);
  const fail=await deliverLatestStock(db,r,{key,send:async()=>{throw Error("offline");}});
  assert.equal(fail.status,"retry");
+ const early={...r,at:"2026-12-15T10:00:01Z"};
+ queueStockTransfer(db,early);
+ assert.equal((await deliverLatestStock(db,early,{key,send:async()=>{throw Error("must not send");}})).status,"idle");
  const next={...r,at:fail.nextAt};
  const send=async body=>acceptStockSnapshot(central,body,{storeId:"s",key,receivedAt:next.at});
- assert.equal((await deliverLatestStock(db,next,{key,send})).status,"sent");
+ let release;const blocked=new Promise(resolve=>{release=resolve;});
+ const first=deliverLatestStock(db,next,{key,send:async body=>{await blocked;return send(body);}});
+ assert.equal((await deliverLatestStock(db,next,{key,send})).status,"idle");
+ release();assert.equal((await first).status,"sent");
  assert.equal((await deliverLatestStock(db,next,{key,send})).status,"idle");
  assert.equal(currentStockSnapshot(central,{storeId:"s",at:next.at}).ready,true);
  assert.match(dailyStockFile(db,{...r,businessDate:"2026-12-15"}).csv,/storeId/);

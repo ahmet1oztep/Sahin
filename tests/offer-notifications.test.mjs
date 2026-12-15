@@ -5,7 +5,7 @@ import { loadCentralSchema,acceptStockSnapshot } from "../packages/storage/centr
 import { signSnapshot } from "../packages/integration/snapshot-signature.mjs";
 import { buildStockSnapshot } from "../packages/integration/stock-snapshot.mjs";
 import { setOfferSubscription } from "../packages/storage/offer-subscriptions.mjs";
-import { queueOfferNotifications,nextOfferNotification,recordNotificationResult } from "../packages/storage/offer-notifications.mjs";
+import { queueOfferNotifications,nextOfferNotification,recordNotificationResult,validateNotificationClaim } from "../packages/storage/offer-notifications.mjs";
 const at="2026-12-15T10:00:00Z",key=Buffer.alloc(32,4);
 function fixture(){
  const db=new DatabaseSync(":memory:");loadCentralSchema(db);db.exec("INSERT INTO central_stores(id,timezone) VALUES('s','Europe/Berlin')");
@@ -20,11 +20,14 @@ test("verified opt-in, duplicate suppression, retry and expiry",()=>{
  setOfferSubscription(db,{...r,verifiedOptIn:true});
  assert.equal(queueOfferNotifications(db,r).added,1);assert.equal(queueOfferNotifications(db,r).added,0);
  const n=nextOfferNotification(db,r);assert.equal(n.offer.name,"Süt");assert.equal(n.offer.priceCents,140);
- assert.equal(recordNotificationResult(db,{id:n.id,at,accepted:false}).state,"pending");
+ assert.equal(nextOfferNotification(db,r),null);
+ assert.equal(validateNotificationClaim(db,{id:n.id,claimToken:n.claimToken,at}).id,n.id);
+ assert.equal(recordNotificationResult(db,{id:n.id,claimToken:n.claimToken,at,accepted:false}).state,"pending");
  assert.equal(nextOfferNotification(db,r),null);
  const later="2026-12-15T10:00:11Z";
- assert.equal(nextOfferNotification(db,{at:later}).id,n.id);
- assert.equal(recordNotificationResult(db,{id:n.id,at:later,accepted:true}).state,"sent");
+ const retry=nextOfferNotification(db,{at:later});assert.equal(retry.id,n.id);
+ assert.equal(recordNotificationResult(db,{id:n.id,claimToken:n.claimToken,at:later,accepted:true}).state,"stale");
+ assert.equal(recordNotificationResult(db,{id:n.id,claimToken:retry.claimToken,at:later,accepted:true}).state,"sent");
  assert.equal(queueOfferNotifications(db,r).added,0);
  setOfferSubscription(db,{...r,id:"u2",verifiedOptIn:true});queueOfferNotifications(db,r);
  assert.equal(nextOfferNotification(db,{at:"2026-12-15T10:05:00Z"}),null);
@@ -34,7 +37,7 @@ test("withdrawal cancels pending messages",()=>{
  const db=fixture();try{
  const r={id:"u1",storeId:"s",language:"de",active:true,verifiedOptIn:true,at};
  setOfferSubscription(db,r);queueOfferNotifications(db,r);
- setOfferSubscription(db,{...r,active:false});
+ setOfferSubscription(db,{...r,active:false,at:"2026-12-15T10:00:01Z"});
  assert.equal(nextOfferNotification(db,r),null);
  assert.equal(db.prepare("SELECT state FROM offer_notifications").get().state,"cancelled");
  }finally{db.close();}
