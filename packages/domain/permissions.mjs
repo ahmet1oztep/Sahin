@@ -1,8 +1,8 @@
 // Roles and store scope / Yetki ve şube kapsamı / Rollen und Filialen.
 // Actor must be supplied by a trusted authentication adapter, never the client.
 const roles=Object.freeze({
- owner:["stock.read","analytics.read","stock.receive","stock.count","stock.adjust","sale.record","campaign.propose","campaign.approve","campaign.publish","campaign.cancel","settings.manage","users.manage","audit.read","stores.manage"],
- manager:["stock.read","analytics.read","stock.receive","stock.count","stock.adjust","sale.record","campaign.propose","campaign.approve","campaign.publish","campaign.cancel","settings.manage","audit.read"],
+ owner:["stock.read","analytics.read","stock.receive","stock.count","stock.adjust","receipt.approve","sale.record","campaign.propose","campaign.approve","campaign.publish","campaign.cancel","settings.manage","users.manage","audit.read","stores.manage"],
+ manager:["stock.read","analytics.read","stock.receive","stock.count","stock.adjust","receipt.approve","sale.record","campaign.propose","campaign.approve","campaign.publish","campaign.cancel","settings.manage","audit.read"],
  warehouse:["stock.read","stock.receive","stock.count"],
  cashier:["stock.read","sale.record"],
  auditor:["stock.read","analytics.read","audit.read"]

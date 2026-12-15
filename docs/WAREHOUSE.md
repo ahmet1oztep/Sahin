@@ -1,0 +1,7 @@
+# Warehouse / Depo / Lager — first backend increment
+- Shared GS1 subset: checksum, GTIN matching, explicit HRI or supported scanner prefixes, AI 00/01/02/10/15/17/37. Unknown/unsupported code never auto-accepted; full GS1 scanner compatibility, century/day-00 policy and scanner hardware tests remain. Reference https://ref.gs1.org/ai/
+- Receiving: per-line receipt validation, case code plus item verification, quantity, lot, expiry, cost, expected quantity; critical mismatches and expired dates blocked. Physical content cannot be inferred from label. Optional count evidence; warning approvals exact-match scope. Receipt plan is not persistence.
+- Incidents: severity, route, next action, status, version, manager queue, code summary. Local corrected scans need no manager notification. Real-time push and offline sync not implemented; outbox schema only.
+- Warehouse: count proposal, authorized correction plan, FEFO list, camera permission policy. No camera/OCR device code or actual stock correction transaction yet.
+- SQL: receipt, line, SSCC uniqueness, incident timeline, corrections, locations, outbox. Transaction adapter must validate actor, version, receipt/event/lot relationships, enforce actual stock ledger atomicity, preserve approvals and audit, deliver outbox with deduplication. No direct external system write.
+- UI postponed; short bilingual developer comments. Next increment of same stage: persistent receiving service, return/damage/location movements, actual notification & device adapters later.
