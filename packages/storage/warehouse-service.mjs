@@ -11,29 +11,12 @@ const actions=Object.freeze({move:"stock.move",dispose:"stock.dispose",supplier_
 const idOk=s=>typeof s==="string"&&/^[A-Za-z0-9._-]{1,64}$/.test(s);
 const reasons=Object.freeze({move:["putaway","replenishment","relocation"],dispose:["damage","expiry","other"],supplier_return:["damage","quality","wrong_product","commercial"]});
 
-function locationQty(db,lotId,location){
- return db.prepare("SELECT qty FROM lot_locations WHERE lot_id=? AND location_code=?").get(lotId,location)?.qty??0;
-}
-function unallocated(db,lot){
- return lot.qty-db.prepare("SELECT COALESCE(SUM(qty),0) n FROM lot_locations WHERE lot_id=?").get(lot.id).n;
-}
-function locationExists(db,storeId,code){
- return db.prepare("SELECT * FROM store_locations WHERE store_id=? AND code=?").get(storeId,code);
-}
-function adjustLocation(db,lotId,code,delta){
- if(code===null)return;
- const current=locationQty(db,lotId,code);
- const next=current+delta;
- if(next<0)throw Error("INSUFFICIENT_LOCATION_STOCK");
- if(current===0){
-  if(next>0)db.prepare("INSERT INTO lot_locations VALUES(?,?,?) ON CONFLICT(lot_id,location_code) DO UPDATE SET qty=excluded.qty").run(lotId,code,next);
- }else db.prepare("UPDATE lot_locations SET qty=? WHERE lot_id=? AND location_code=?").run(next,lotId,code);
-}
+import { locationQty, unallocated, locationExists, adjustLocation, heldQty, bumpLotVersion } from "./locations.mjs";
 export function warehouseStock(db,{actorId,lotId}){
  const lot=db.prepare("SELECT * FROM lots WHERE id=?").get(lotId);
  if(!lot)throw Error("LOT_NOT_FOUND");
  requirePermission(actorFromDb(db,actorId),"stock.read",lot.store_id);
- return {lotId,quantity:lot.qty,version:lot.version,unallocated:unallocated(db,lot),locations:db.prepare("SELECT location_code,qty FROM lot_locations WHERE lot_id=? AND qty>0 ORDER BY location_code").all(lotId)};
+ return {lotId,quantity:lot.qty,heldQty:heldQty(db,lotId),version:lot.version,unallocated:unallocated(db,lot),locations:db.prepare("SELECT location_code,qty FROM lot_locations WHERE lot_id=? AND qty>0 ORDER BY location_code").all(lotId)};
 }
 export function warehouseOperation(db,request){
  return transaction(db,()=>{
@@ -64,6 +47,7 @@ export function warehouseOperation(db,request){
    }
    adjustLocation(db,lotId,from,-quantity);
    adjustLocation(db,lotId,to,quantity);
+   bumpLotVersion(db,lotId);
   }else{
    if(to!==null||kind==="dispose"&&receiptLineId!==null)throw Error("INVALID_DISPOSITION");
    if(kind==="supplier_return"){
@@ -80,7 +64,7 @@ export function warehouseOperation(db,request){
    }
   }
   db.prepare("INSERT INTO warehouse_operations(id,lot_id,kind,qty,from_location,to_location,receipt_line_id,stock_event_id,reason_code,actor_id,at_utc,request_hash) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)").run(id,lotId,kind,quantity,from,to,receiptLineId,eventId,reasonCode,actor.id,at,hash);
-  writeAudit(db,auditEvent({id:"audit:warehouse:"+id,actor,action:actions[kind],storeId:lot.store_id,targetId:lotId,at,before:{quantity:lot.qty},after:{quantity:kind==="move"?lot.qty:lot.qty-quantity,reasonCode},correlationId:id}));
+  writeAudit(db,auditEvent({id:"audit:warehouse:"+id,actor,action:actions[kind],storeId:lot.store_id,targetId:lotId,at,before:{quantity:lot.qty},after:{quantity:kind==="move"?lot.qty:lot.qty-quantity,reasonCode,fromLocation:from,toLocation:to},correlationId:id}));
   outbox(db,{id:"warehouse:"+id,storeId:lot.store_id,type:"warehouse."+kind,targetId:lotId,payload:{operationId:id,eventId,lotId,quantity,from,to,receiptLineId},at});
   return {status:"posted",eventId,replayed:false};
  });

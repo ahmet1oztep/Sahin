@@ -18,5 +18,6 @@ export function lotDateState(lot, asOf) {
 
 export function eligibleDatedLot(lot, asOf) {
   if (!lot || !Number.isSafeInteger(lot.qty) || lot.qty <= 0 || !["MHD", "USE"].includes(lot.dateKind)) return false;
-  return lotDateState(lot, asOf).state === "available";
+  const held=lot.heldQty??0;
+  return Number.isSafeInteger(held)&&held>=0&&held<lot.qty&&lotDateState(lot, asOf).state === "available";
 }

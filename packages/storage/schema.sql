@@ -14,4 +14,4 @@ CREATE TRIGGER stock_no_delete BEFORE DELETE ON stock_events BEGIN SELECT RAISE(
 -- Opening stock must be represented by an event.
 CREATE TRIGGER lot_initial_zero BEFORE INSERT ON lots WHEN NEW.qty!=0 OR NEW.version!=1 BEGIN SELECT RAISE(ABORT,'opening balance requires event'); END;
 CREATE TRIGGER lot_scope_immutable BEFORE UPDATE OF store_id,product_id,lot_code,date_kind,expiry_date ON lots BEGIN SELECT RAISE(ABORT,'immutable lot identity'); END;
-CREATE TRIGGER lot_balance_guard BEFORE UPDATE OF qty,version ON lots WHEN NEW.qty!=COALESCE((SELECT SUM(delta) FROM stock_events WHERE lot_id=OLD.id),0) OR NEW.version!=OLD.version+1 OR NEW.qty=OLD.qty BEGIN SELECT RAISE(ABORT,'balance must follow ledger'); END;
+CREATE TRIGGER lot_balance_guard BEFORE UPDATE OF qty,version ON lots WHEN NEW.qty!=COALESCE((SELECT SUM(delta) FROM stock_events WHERE lot_id=OLD.id),0) OR NEW.version!=OLD.version+1 BEGIN SELECT RAISE(ABORT,'balance must follow ledger'); END;
