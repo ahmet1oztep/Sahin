@@ -48,7 +48,7 @@ export function localServer(db,config){
     const ctx={actorId:actor.id,storeId,sourceId:credential.sourceId,at};
     return reply(res,200,input.action==="pos.document"?importPosDocument(db,input.data,ctx):recordPosCheckpoint(db,{...input.data,...ctx}));
    }
-   if(credential.kind!=="staff"||!Object.hasOwn(actions,input.action))throw Error("FORBIDDEN");
+   if(credential.kind!=="staff"||!Object.hasOwn(actions,input.action)||config.recoveryPending&&input.action==="stock.export")throw Error("FORBIDDEN");
    const [permission,run]=actions[input.action];requirePermission(actor,permission,storeId);
    const data=input.data??{};
    // IDs that infer store must be bound to this configured store before the service call.
@@ -75,7 +75,7 @@ export function startTransferLoop(db,config){
  };
  const tick=async()=>{if(busy)return;busy=true;try{
   const r={actorId:c.actorId,storeId:config.storeId,at:new Date().toISOString()};
-  queueStockTransfer(db,r);await deliverLatestStock(db,r,{key,send});
+  queueStockTransfer(db,r,{revisionFloor:config.exportRevisionFloor??0});await deliverLatestStock(db,r,{key,send});
  }catch{console.error("Stock transfer tick failed; inspect local configuration and delivery journal.");}finally{busy=false;}};
  const timer=setInterval(tick,60000);void tick();return ()=>clearInterval(timer);
 }

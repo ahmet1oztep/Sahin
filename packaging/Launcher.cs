@@ -14,7 +14,7 @@ class Launcher {
    string root=AppDomain.CurrentDomain.BaseDirectory,kind=File.ReadAllText(Path.Combine(root,"runtime-kind.txt")).Trim();
    if(kind!="local" && kind!="central") throw new Exception("Invalid runtime kind.");
    if(Array.IndexOf(args,"--service")>=0){ServiceBase.Run(new SahinService(root,kind));return 0;}
-   string flags=(Array.IndexOf(args,"--check")>=0?" --check":"")+(Array.IndexOf(args,"--demo")>=0?" --demo":"")+(Array.IndexOf(args,"--maintenance")>=0?" --maintenance":"");
+   string flags=(Array.IndexOf(args,"--check")>=0?" --check":"")+(Array.IndexOf(args,"--demo")>=0?" --demo":"")+(Array.IndexOf(args,"--maintenance")>=0?" --maintenance":"")+(Array.IndexOf(args,"--recovery")>=0?" --recovery":"");
    using(var p=Process.Start(Command(root,kind,flags))){p.WaitForExit();return p.ExitCode;}
   }catch(Exception e){Console.Error.WriteLine(e.Message);return 1;}
  }

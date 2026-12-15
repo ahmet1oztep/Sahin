@@ -8,11 +8,12 @@ import { binaryBody,body,reply,serverFor,handleError } from "./http.mjs";
 import { acceptStockSnapshot } from "../../packages/storage/central-snapshot-service.mjs";
 import { publicOffers } from "../../packages/storage/public-offers.mjs";
 export function centralServer(db,config){
- const email=emailSettings(config);if(email)initEmail(db);
+ const email=config.recoveryPending?null:emailSettings(config);if(email)initEmail(db);
  return serverFor(config,async(req,res)=>{
   try{
    const u=new URL(req.url,"http://localhost"),at=new Date().toISOString();
    if(req.method==="GET"&&u.pathname==="/health")return reply(res,200,{service:"sahin-central",apiVersion:1});
+   if(config.recoveryPending&&!["/api/v1/stock","/api/v1/stock.xlsx"].includes(u.pathname))return reply(res,503,{error:"RECOVERY_PENDING"});
    if(u.pathname==="/subscription"&&email)return await subscriptionRoute(req,res,db,email,u);
    if(req.method==="GET"&&u.pathname==="/customer"){
     const stores=db.prepare("SELECT id FROM central_stores WHERE active=1 ORDER BY id").all().map(s=>s.id);
@@ -38,7 +39,12 @@ export function centralServer(db,config){
     const key=keyPath?readFileSync(keyPath,"utf8").trim():env?process.env[env]:null;
     if(!key)return reply(res,401,{error:"UNAUTHORIZED"});
     if(u.pathname.endsWith(".xlsx")){if(!config.spreadsheetDir||req.headers["content-type"]!==mime)return reply(res,415,{error:"WORKBOOK_NOT_CONFIGURED"});return reply(res,200,acceptWorkbook(db,{storeId,revision:Number(req.headers["x-sahin-revision"]),bytes:await binaryBody(req,16*1024*1024),signature,key,dir:config.spreadsheetDir}));}
-    return reply(res,200,acceptStockSnapshot(db,{json:await body(req),signature},{storeId,key,receivedAt:at}));
+    const json=await body(req);
+    if(config.recoveryPending){
+     const s=JSON.parse(json),baseline=config.recovery?.baseline?.stores?.find(x=>x.id===storeId);
+     if(!baseline||!Number.isSafeInteger(s.revision)||s.revision<=baseline.revision||Date.parse(s.capturedAt)<Date.parse(config.recovery.startedAt))throw Error("RECOVERY_SNAPSHOT_REQUIRED");
+    }
+    return reply(res,200,acceptStockSnapshot(db,{json,signature},{storeId,key,receivedAt:at}));
    }
    return reply(res,404,{error:"NOT_FOUND"});
   }catch(e){handleError(res,e);}

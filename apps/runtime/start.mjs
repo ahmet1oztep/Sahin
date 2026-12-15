@@ -25,7 +25,9 @@ const unlock=lockRuntime(dir);
 const config=JSON.parse(readFileSync(configPath,"utf8"));
 if(!process.argv.includes("--demo"))config.spreadsheetDir??=resolve(dir,"stock-excel");
 if(process.argv.includes("--maintenance")){try{await maintenanceWizard(kind,dir,config);}finally{unlock();}process.exit(0);}
-if(config.recoveryPending)throw Error("RECOVERY_PENDING");
+const recovery=process.argv.includes("--recovery");
+if(config.recoveryPending&&!recovery)throw Error("RECOVERY_PENDING: use --recovery then --maintenance option 6");
+if(recovery&&!config.recoveryPending)throw Error("RECOVERY_NOT_PENDING");
 const db=openDatabase(resolve(dir,kind+".sqlite"),kind);
 if(process.argv.includes("--demo")&&kind==="local"&&config.storeId==="demo"&&!db.prepare("SELECT id FROM stores WHERE id='demo'").get()){
  db.exec(`BEGIN;INSERT INTO stores(id,name) VALUES('demo','Demo Markt');INSERT INTO staff(id,role) VALUES('manager','manager'),('warehouse','warehouse'),('cashier','cashier');INSERT INTO staff_stores VALUES('manager','demo'),('warehouse','demo'),('cashier','demo');INSERT INTO pos_sources VALUES('demo','demo-pos','shelf_only',1);COMMIT;`);
@@ -33,10 +35,10 @@ if(process.argv.includes("--demo")&&kind==="local"&&config.storeId==="demo"&&!db
 if(process.argv.includes("--demo")&&kind==="central"&&Object.hasOwn(config.storeKeyEnvs??{},"demo"))db.prepare("INSERT OR IGNORE INTO central_stores(id,timezone) VALUES('demo','Europe/Berlin')").run();
 const server=kind==="local"?localServer(db,config):centralServer(db,config);
 if(process.argv.includes("--check")){server.close();db.close();unlock();console.log("SAHIN_CHECK_OK");process.exit(0);}
-const stop=kind==="local"?startTransferLoop(db,config):()=>{};
-const stopCampaign=kind==="local"?startCampaignLoop(db,config):()=>{};
-const stopBackup=startBackupLoop(db,config,kind);
-const stopEmail=kind==="central"?startEmailLoop(db,emailSettings(config)):()=>{};
+const stop=kind==="local"&&!recovery?startTransferLoop(db,config):()=>{};
+const stopCampaign=kind==="local"&&!recovery?startCampaignLoop(db,config):()=>{};
+const stopBackup=recovery?()=>{}:startBackupLoop(db,config,kind);
+const stopEmail=kind==="central"&&!recovery?startEmailLoop(db,emailSettings(config)):()=>{};
 server.listen(config.port,config.host,()=>console.log("Sahin "+kind+" listening on "+config.host+":"+config.port));
 let shuttingDown=false;const shutdown=()=>{if(shuttingDown)return;shuttingDown=true;stop();stopCampaign();stopBackup();stopEmail();server.close(()=>{db.close();unlock();process.exit(0);});};
 if(process.argv.includes("--service-child")){const stopFile=resolve(dir,"service.stop");const timer=setInterval(()=>{if(existsSync(stopFile)){clearInterval(timer);rmSync(stopFile,{force:true});shutdown();}},500);timer.unref();}

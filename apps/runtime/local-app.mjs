@@ -53,7 +53,7 @@ function staffCredential(req,config){
 const field=(k,v)=>'<input type="hidden" name="'+k+'" value="'+esc(v)+'">';
 const select=(k,opts)=>'<select name="'+k+'">'+opts.map(([v,n])=>'<option value="'+esc(v)+'">'+esc(n)+'</option>').join("")+'</select>';
 const input=(k,type="text",attrs="")=>'<input name="'+k+'" type="'+type+'" '+attrs+'>';
-function renderApp(db,{actor,storeId,at,lang,screen,q,result,error,design,theme}){
+function renderApp(db,{actor,storeId,at,lang,screen,q,result,error,design,theme,recoveryPending}){
  const de=lang==="de",t=(a,b)=>de?b:a,name=r=>de?r.nameDe:r.nameTr;
  const permission=p=>can(actor,p,storeId),manager=permission("analytics.read"),warehouse=permission("stock.count");
  ({design,theme}=selection(design??(manager?"executive":warehouse?"focus":"compact"),theme??(manager?"obsidian":warehouse?"emerald":"midnight")));
@@ -157,7 +157,7 @@ function renderApp(db,{actor,storeId,at,lang,screen,q,result,error,design,theme}
  const stat=manager?'<div class="stats"><div><small>'+t("Fiziksel stok","Physischer Bestand")+'</small><b>'+model.rows.reduce((n,r)=>n+r.physical,0)+'</b></div><div><small>'+t("POS incelemeleri","POS-Prüfungen")+'</small><b>'+model.pendingPosReviews+'</b></div><div><small>'+t("Yayın güvenilirliği","Publikationsstatus")+'</small><b>'+ (model.publicationReady?t("Hazır","Bereit"):t("Bekliyor","Nicht bereit"))+'</b></div></div>':"";
  const tiles='<nav class="tiles">'+screens.map(id=>'<a class="tile" href="'+url(id)+'" '+(screen===id?'aria-current="true"':'')+'>'+tileIcon(id)+'<span>'+labels[id]+'</span></a>').join("")+'</nav>';
  const status=error?'<p class="notice bad" role="alert">'+esc(error)+'</p>':result?'<p class="notice" role="status">'+(result.preview?t("Ön kontrol tamamlandı","Vorprüfung abgeschlossen"):result.status==="blocked"||result.status==="awaiting_approval"?t("İşlem inceleme gerektiriyor","Vorgang erfordert Prüfung"):t("İşlem sonucu","Vorgangsergebnis"))+' · '+esc(result.status??result.countId??result.id??"OK")+'</p>':"";
- return shell({lang,role:manager?"manager":warehouse?"warehouse":"cashier",store:store.name,title,at,controls:{design,theme,screen,q},content:stat+tiles+status+'<section class="panel"><h2>'+labels[screen]+'</h2>'+content+'</section>'});
+ return shell({lang,role:manager?"manager":warehouse?"warehouse":"cashier",store:store.name,title,at,controls:{design,theme,screen,q},content:(recoveryPending?'<p class="notice bad">'+t("KURTARMA MODU — Müşteri yayını kapalı; POS ve stok mutabakatı yapın.","WIEDERHERSTELLUNG — Veröffentlichung gesperrt; Kasse und Bestand abgleichen.")+'</p>':"")+stat+tiles+status+'<section class="panel"><h2>'+labels[screen]+'</h2>'+content+'</section>'});
 }
 function number(f,k){const x=f.get(k);if(!/^\d+$/.test(x??"")||!Number.isSafeInteger(Number(x)))throw Error("INVALID_INPUT");return Number(x);}
 function runAction(db,ctx,f){
@@ -219,7 +219,7 @@ export async function localApp(req,res,db,config,u){
  if(!credential)return htmlReply(res,401,"Authentication required",{"WWW-Authenticate":'Basic realm="Sahin staff", charset="UTF-8"'});
  const actor=actorFromDb(db,credential.actorId),storeId=config.storeId;
  requirePermission(actor,"stock.read",storeId);
- const ctx={actor,storeId,at:new Date().toISOString(),lang:u.searchParams.get("lang")==="de"?"de":"tr",screen:u.searchParams.get("screen"),design:u.searchParams.get("design"),theme:u.searchParams.get("theme"),q:(u.searchParams.get("q")??"").slice(0,100)};
+ const ctx={actor,storeId,recoveryPending:config.recoveryPending===true,at:new Date().toISOString(),lang:u.searchParams.get("lang")==="de"?"de":"tr",screen:u.searchParams.get("screen"),design:u.searchParams.get("design"),theme:u.searchParams.get("theme"),q:(u.searchParams.get("q")??"").slice(0,100)};
  if(req.method==="POST"){
   if(req.headers.origin!==origin)return htmlReply(res,403,"Forbidden");
   if(!req.headers["content-type"]?.startsWith("application/x-www-form-urlencoded"))return htmlReply(res,415,"Unsupported media type");

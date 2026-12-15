@@ -4,8 +4,8 @@ import { exportStockSnapshot } from "./stock-export-service.mjs";
 import { transaction,actorFromDb,requireClock } from "./db-helpers.mjs";
 import { requirePermission } from "../domain/permissions.mjs";
 import { signSnapshot } from "../integration/snapshot-signature.mjs";
-export function queueStockTransfer(db,r){
- const e=exportStockSnapshot(db,r);
+export function queueStockTransfer(db,r,options={}){
+ const e=exportStockSnapshot(db,r,options);
  return transaction(db,()=>{
   const {storeId,revision,businessDate}=e.snapshot;
   const latest=db.prepare("SELECT MAX(revision) n FROM stock_transfers WHERE store_id=?").get(storeId).n;

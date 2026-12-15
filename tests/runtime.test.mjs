@@ -209,3 +209,31 @@ test("actual staff UI shares role-specific theme controls without losing selecte
   assert.equal((await fetch(a+"/preview-ui.js")).status,200);
  }finally{await close(server);db.close();}
 });
+
+test("recovery resumes only after fresh real POS checkpoint and maintains monotone export revisions",async()=>{
+ const {provision}=await import("../apps/runtime/setup.mjs"),{restoreOffline,finishRecovery}=await import("../apps/runtime/maintenance.mjs"),{dailyBackup}=await import("../apps/runtime/backup.mjs"),{openDatabase}=await import("../apps/runtime/database.mjs"),{recordPosCheckpoint}=await import("../packages/storage/pos-integrity.mjs"),{exportStockSnapshot}=await import("../packages/storage/stock-export-service.mjs");
+ const {mkdtempSync,readFileSync,rmSync}=await import("node:fs"),{tmpdir}=await import("node:os"),{join}=await import("node:path");
+ const root=mkdtempSync(join(tmpdir(),"sahin-resume-")),dir=join(root,"local");
+ try{
+  provision("local",dir,{store:{id:"actual",name:"Actual"}});
+  let cfg=JSON.parse(readFileSync(join(dir,"config.json"),"utf8")),db=openDatabase(join(dir,"local.sqlite"),"local");
+  const at=new Date().toISOString(),day=at.slice(0,10),ownerToken=cfg.credentials.find(c=>c.actorId==="owner").token;
+  try{dailyBackup(db,cfg.backupDir,"local",new Date(at));exportStockSnapshot(db,{actorId:"owner",storeId:"actual",at},{revisionFloor:10});}finally{db.close();}
+  restoreOffline("local",dir,cfg,"local-"+day+".sqlite");cfg=JSON.parse(readFileSync(join(dir,"config.json"),"utf8"));assert.equal(cfg.recovery.baseline.revision,11);
+  db=openDatabase(join(dir,"local.sqlite"),"local");
+  try{
+   const now=new Date(Date.parse(cfg.recovery.startedAt)+1000).toISOString(),request={confirmed:true,ownerId:"owner",ownerToken,at:now};
+   assert.throws(()=>finishRecovery(db,"local",dir,cfg,request),/RECOVERY_POS_NOT_RECONCILED/);
+   recordPosCheckpoint(db,{id:"recovery-cp",actorId:"pos-terminal",storeId:"actual",sourceId:"pos-source",throughSequence:0,at:now});
+   assert.equal(finishRecovery(db,"local",dir,cfg,request).ready,true);
+   const restored=JSON.parse(readFileSync(join(dir,"config.json"),"utf8"));assert.equal(restored.recoveryPending,false);assert.equal(restored.exportRevisionFloor,11);
+   assert.equal(exportStockSnapshot(db,{actorId:"owner",storeId:"actual",at:now},{revisionFloor:restored.exportRevisionFloor}).snapshot.revision,12);
+  }finally{db.close();}
+ }finally{rmSync(root,{recursive:true,force:true});}
+});
+test("central recovery blocks public pages and requires newer snapshots before release",async()=>{
+ const db=new DatabaseSync(":memory:");loadCentralSchema(db);
+ db.exec("INSERT INTO central_stores(id,timezone) VALUES('s','Europe/Berlin')");
+ const server=centralServer(db,{recoveryPending:true,recovery:{startedAt:new Date().toISOString(),baseline:{stores:[{id:"s",revision:1}]}}});
+ try{const a=await listen(server);assert.equal((await fetch(a+"/customer?store=s")).status,503);assert.equal((await fetch(a+"/api/v1/offers?store=s")).status,503);}finally{await close(server);db.close();}
+});

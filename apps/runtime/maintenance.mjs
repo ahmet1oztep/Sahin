@@ -1,3 +1,6 @@
+import { feedReadiness } from "../../packages/storage/pos-integrity.mjs";
+import { cancelExpiryCampaign } from "../../packages/storage/expiry-campaign-service.mjs";
+import { equalSecret } from "./http.mjs";
 import { saveCentralProduct,linkInternalProduct } from "../../packages/storage/central-catalog.mjs";
 import { statSync } from "node:fs";
 // Offline administrator maintenance. No remote administration or credential disclosure in logs.
@@ -65,13 +68,58 @@ export function restoreOffline(kind,dir,config,backup){
   copyFileSync(source,staged);verifyDb(staged,kind,config);
   // Preserve config and original complete DB before replacing. No automatic feed resume.
   copyFileSync(join(dir,"config.json"),join(archive,"config.json"));
-  const db=openDatabase(target,kind);try{const checkpoint=db.prepare("PRAGMA wal_checkpoint(TRUNCATE)").get();if(checkpoint.busy)throw Error("DATABASE_BUSY");}finally{db.close();}
+  const db=openDatabase(target,kind);let baseline;
+  try{
+   const checkpoint=db.prepare("PRAGMA wal_checkpoint(TRUNCATE)").get();if(checkpoint.busy)throw Error("DATABASE_BUSY");
+   if(kind==="local"){
+    const source=db.prepare("SELECT source_id FROM pos_sources WHERE store_id=? AND active=1").get(config.storeId)?.source_id??null;
+    baseline={source,throughSequence:db.prepare("SELECT COALESCE(MAX(seq),0) n FROM pos_sequence WHERE store_id=?").get(config.storeId).n,revision:Math.max(config.exportRevisionFloor??0,db.prepare("SELECT COALESCE(MAX(revision),0) n FROM stock_export_revisions WHERE store_id=?").get(config.storeId).n),staff:db.prepare("SELECT id,role,active FROM staff").all()};
+   }else baseline={stores:db.prepare("SELECT c.id,COALESCE(MAX(s.revision),0) revision FROM central_stores c LEFT JOIN central_snapshots s ON s.store_id=c.id WHERE c.active=1 GROUP BY c.id").all(),sources:db.prepare("SELECT * FROM central_source_highwater").all()};
+  }finally{db.close();}
   for(const suffix of ["","-wal","-shm"])if(existsSync(target+suffix))copyFileSync(target+suffix,join(archive,kind+".sqlite"+suffix));
-  atomicConfig(dir,{...config,recoveryPending:true});
+  atomicConfig(dir,{...config,recoveryPending:true,recovery:{startedAt:new Date().toISOString(),baseline,archive},...(kind==="central"&&config.email?{email:{...config.email,enabled:false}}:{})});
   for(const suffix of ["-wal","-shm"])rmSync(target+suffix,{force:true});
   renameSync(staged,target);
+  const restored=openDatabase(target,kind);
+  try{transaction(restored,()=>{
+   if(kind==="local"){
+    // Never silently reactivate a staff identity disabled or changed since the backup.
+    const old=new Map(baseline.staff.map(x=>[x.id,x]));
+    for(const row of restored.prepare("SELECT id,role,active FROM staff").all()){
+     const now=old.get(row.id);if(!now||now.active!==1||now.role!==row.role)restored.prepare("UPDATE staff SET active=0 WHERE id=?").run(row.id);
+    }
+   }else{
+    for(const s of baseline.sources)restored.prepare("INSERT INTO central_source_highwater VALUES(?,?,?) ON CONFLICT(store_id,source_id) DO UPDATE SET through_seq=MAX(through_seq,excluded.through_seq)").run(s.store_id,s.source_id,s.through_seq);
+    // A backup may predate opt-out: require fresh consent, do not restore marketing permission.
+    restored.exec("UPDATE offer_subscriptions SET active=0,consent_revision=consent_revision+1 WHERE active=1; UPDATE offer_notifications SET state='cancelled' WHERE state='pending'");
+    if(restored.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='email_contacts'").get())restored.prepare("UPDATE email_contacts SET withdrawn_at=?,nonce=lower(hex(randomblob(24)))").run(new Date().toISOString());
+   }
+  });}finally{restored.close();}
   return {archive,recoveryPending:true};
  }finally{rmSync(staged,{force:true});}
+}
+export function finishRecovery(db,kind,dir,config,{confirmed,ownerId,ownerToken,at=new Date().toISOString()}={}){
+ if(!config.recoveryPending||!config.recovery?.baseline||confirmed!==true)throw Error("RECOVERY_CONFIRMATION_REQUIRED");
+ const {baseline,startedAt}=config.recovery;
+ if(db.prepare("PRAGMA integrity_check").get().integrity_check!=="ok"||db.prepare("PRAGMA foreign_key_check").all().length)throw Error("DATABASE_CHECK_FAILED");
+ let next={...config,recoveryPending:false};
+ if(kind==="local"){
+  const credential=config.credentials.find(c=>c.kind==="staff"&&c.actorId===ownerId&&equalSecret(ownerToken,c.token));
+  const owner=db.prepare("SELECT s.role,s.active FROM staff s JOIN staff_stores x ON x.staff_id=s.id WHERE s.id=? AND x.store_id=?").get(ownerId,config.storeId);
+  if(!credential||owner?.role!=="owner"||owner.active!==1)throw Error("FORBIDDEN");
+  const feed=feedReadiness(db,config.storeId,at),latest=db.prepare("SELECT checked_at FROM pos_checkpoints WHERE store_id=? ORDER BY checked_at DESC,rowid DESC LIMIT 1").get(config.storeId);
+  if(!feed.ready||feed.sourceId!==baseline.source||feed.throughSequence<baseline.throughSequence||!latest||Date.parse(latest.checked_at)<Date.parse(startedAt))throw Error("RECOVERY_POS_NOT_RECONCILED");
+  if(db.prepare("SELECT COUNT(*) n FROM pos_events e JOIN pos_current_results r ON e.id=r.event_id WHERE e.store_id=? AND r.status='review'").get(config.storeId).n)throw Error("RECOVERY_POS_REVIEW_PENDING");
+  for(const c of db.prepare("SELECT id FROM campaigns WHERE store_id=? AND status IN('pending','approved','published')").all(config.storeId))cancelExpiryCampaign(db,{actorId:ownerId,storeId:config.storeId,campaignId:c.id,at});
+  next.exportRevisionFloor=Math.max(config.exportRevisionFloor??0,baseline.revision);
+  db.prepare("INSERT INTO audit_events(id,actor_id,store_id,action,target_type,target_id,at_utc,after_json) VALUES(?,?,?,?,?,?,?,?)").run(randomUUID(),ownerId,config.storeId,"settings.manage","recovery",config.storeId,at,JSON.stringify({physicalInventoryConfirmed:true,throughSequence:feed.throughSequence,exportRevisionFloor:next.exportRevisionFloor}));
+ }else if(kind==="central"){
+  for(const s of baseline.stores){
+   const latest=db.prepare("SELECT revision,captured_at FROM central_snapshots WHERE store_id=? ORDER BY revision DESC LIMIT 1").get(s.id);
+   if(!latest||latest.revision<=s.revision||Date.parse(latest.captured_at)<Date.parse(startedAt))throw Error("RECOVERY_SNAPSHOT_REQUIRED");
+  }
+ }else throw Error("INVALID_RUNTIME_KIND");
+ next={...next,recoveryCompletedAt:at};atomicConfig(dir,next);return {ready:true};
 }
 export function inspectInstall(db,kind,config){
  const checks={database:db.prepare("PRAGMA integrity_check").get().integrity_check==="ok",foreignKeys:!db.prepare("PRAGMA foreign_key_check").all().length,recovery:!config.recoveryPending,tls:["127.0.0.1","::1"].includes(config.host??"127.0.0.1")||!!(config.tlsKey&&config.tlsCert&&existsSync(config.tlsKey)&&existsSync(config.tlsCert))};
@@ -88,7 +136,7 @@ export async function maintenanceWizard(kind,dir,config){
  if(!process.stdin.isTTY)throw Error("INTERACTIVE_MAINTENANCE_REQUIRED");
  const rl=createInterface({input:process.stdin,output:process.stdout}),ask=async q=>(await rl.question(q+": ")).trim();
  try{
-  console.log("SAHIN | Bakım / Wartung\n1 Kurulum denetimi / Prüfung\n2 Yedekten geri yükle / Wiederherstellen\n3 Personel / Personal\n4 Merkez e-posta / E-Mail konfigurieren\n5 Merkez ürün fotoğrafı / Produktfoto");
+  console.log("SAHIN | Bakım / Wartung\n1 Kurulum denetimi / Prüfung\n2 Yedekten geri yükle / Wiederherstellen\n3 Personel / Personal\n4 Merkez e-posta / E-Mail konfigurieren\n5 Merkez ürün fotoğrafı / Produktfoto\n6 Kurtarma tamamla / Wiederaufnahme");
   const action=await ask("Seçim / Auswahl");
   if(action==="2"){
    const backups=readdirSync(config.backupDir??join(dir,"backups")).filter(x=>x.startsWith(kind+"-")&&x.endsWith(".sqlite"));console.log(backups.join("\n"));
@@ -103,6 +151,11 @@ export async function maintenanceWizard(kind,dir,config){
   }
   const db=openDatabase(join(dir,kind+".sqlite"),kind);
   try{
+   if(action==="6"){
+    const ownerId=kind==="local"?await ask("Owner ID"):null,ownerToken=kind==="local"?await ask("Owner token (private console)"):null;
+    const confirmed=(await ask(kind==="local"?"Fiziksel stok sayımı, POS tekrar aktarımı, personel ve fiyatlar kontrol edildi: RESUME":"Şubelerden yeni imzalı stok alındı, gizlilik ve fotoğraflar kontrol edildi: RESUME"))==="RESUME";
+    finishRecovery(db,kind,dir,config,{confirmed,ownerId,ownerToken});console.log("RECOVERY_COMPLETE");return;
+   }
    if(action==="5"&&kind==="central"){
     const productId=await ask("Merkezi ürün kodu"),gtin=await ask("GTIN (barkodsuz ise boş bırak)"),filename=await ask("Ürün fotoğrafı dosya adı (.png/.jpg/.jpeg/.webp; boş = fotoğraf yok)");
     if(filename){if(!/^[A-Za-z0-9_-]{1,100}\.(png|jpg|jpeg|webp)$/.test(filename)||!config.productImagesDir)throw Error("INVALID_IMAGE_PATH");const file=join(config.productImagesDir,filename);if(!statSync(file).isFile()||statSync(file).size>5*1024*1024)throw Error("INVALID_IMAGE_FILE");}
