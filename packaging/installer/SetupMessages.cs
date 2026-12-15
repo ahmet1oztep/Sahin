@@ -2,6 +2,35 @@ using System;
 using System.Collections.Generic;
 internal static class SetupMessages {
     static readonly Dictionary<string,string[]> Messages=new Dictionary<string,string[]> {
+        {"SCM_ACCESS_FAILED",new[]{"Windows hizmet yöneticisine erişilemedi. Yönetici iznini kontrol edin.","Windows-Dienstverwaltung nicht erreichbar. Administratorrechte prüfen."}},
+        {"SERVICE_CREATE_FAILED",new[]{"Windows hizmet kaydı oluşturulamadı. Windows hata numarası aşağıdadır.","Windows-Dienst konnte nicht registriert werden. Windows-Fehlernummer siehe unten."}},
+        {"SERVICE_SID_FAILED",new[]{"Hizmet kimliği ayarlanamadı.","Dienstidentität konnte nicht eingerichtet werden."}},
+        {"SERVICE_ACL_FAILED",new[]{"Hizmetin dosya erişim izinleri ayarlanamadı. Klasörü silmeyin; yeniden deneyin.","Dateiberechtigungen konnten nicht gesetzt werden. Ordner nicht löschen; erneut versuchen."}},
+        {"SERVICE_START_FAILED",new[]{"Windows hizmeti başlatamadı. Windows hata numarası aşağıdadır.","Windows konnte den Dienst nicht starten. Windows-Fehlernummer siehe unten."}},
+        {"SERVICE_START_TIMEOUT",new[]{"Hizmet zamanında başlatılamadı.","Zeitüberschreitung beim Dienststart."}},
+        {"SERVICE_CLEANUP_FAILED",new[]{"Yarım hizmet kaydı kaldı. Verileri silmeyin; yeniden başlatıp onarımı deneyin.","Unvollständiger Diensteintrag. Daten nicht löschen; Neustart und Reparatur versuchen."}},
+        {"SERVICE_CLEANUP_REVIEW",new[]{"Hizmet durumu doğrulanamadı. Veriler korunuyor; yönetici kontrolü gerekli.","Dienstzustand nicht bestätigt. Daten bleiben erhalten; Administratorprüfung nötig."}},
+        {"SERVICE_IDENTITY_MISMATCH",new[]{"Aynı adlı hizmetin hesabı veya ayarları farklı. Güvenlik nedeniyle değiştirilmedi.","Gleichnamiger Dienst hat andere Kontoeinstellungen. Aus Sicherheitsgründen unverändert."}},
+        {"SERVICE_PATH_MISMATCH",new[]{"Aynı adlı hizmet başka bir programa bağlı. Değiştirilmedi.","Gleichnamiger Dienst verweist auf ein anderes Programm. Unverändert."}},
+        {"SERVICE_BUSY",new[]{"Hizmet başlatılıyor veya durduruluyor. İşlem bitince tekrar deneyin.","Dienst startet oder stoppt. Danach erneut versuchen."}},
+        {"SERVICE_EXITED",new[]{"Hizmet başladı ancak sunucu durdu. Windows Olay Görüntüleyicisi ve veri yapılandırması kontrol edilmeli.","Dienst gestartet, Server jedoch beendet. Ereignisanzeige und Datenkonfiguration prüfen."}},
+        {"HEALTH_TLS_FAILED",new[]{"HTTPS sertifikası doğrulanamadı; güvenlik denetimi atlanmadı.","HTTPS-Zertifikat nicht bestätigt; Sicherheitsprüfung bleibt aktiv."}},
+        {"HEALTH_UNREACHABLE",new[]{"Sunucuya bağlanılamadı. Adres, port veya hizmet durumunu kontrol edin.","Server nicht erreichbar. Adresse, Port oder Dienstzustand prüfen."}},
+        {"TLS_HEALTH_ORIGIN_REQUIRED",new[]{"Hizmet başlatıldı. Sertifikaya uygun HTTPS adresini girip bağlantıyı denetleyin.","Dienst gestartet. Passende HTTPS-Adresse eingeben und Verbindung prüfen."}},
+        {"RUNTIME_LOCK_REVIEW",new[]{"Sunucu hâlen açık olabilir veya önceki kapanış yarım kalmış. Veri kilidi silinmedi; çalışan sunucuyu kapatıp tekrar deneyin.","Server läuft möglicherweise noch oder wurde unterbrochen. Datensperre bleibt erhalten; laufenden Server schließen und erneut versuchen."}},
+        {"RECOVERY_PENDING",new[]{"Veri kurtarma tamamlanmadan hizmet başlatılmaz.","Dienststart erst nach Abschluss der Datenwiederherstellung."}},
+        {"DATABASE_MISSING",new[]{"Veri tabanı bulunamadı. Boş veri tabanı oluşturulmadı; yedek kontrolü gerekir.","Datenbank fehlt. Keine leere Datenbank erstellt; Sicherung prüfen."}},
+        {"SETUP_REQUIRED",new[]{"Önce sunucuyu yapılandırın.","Server zuerst konfigurieren."}},
+        {"SERVICE_DEMO_REFUSED",new[]{"Deneme verileriyle otomatik hizmet kurulamaz.","Kein automatischer Dienst mit Demodaten."}},
+        {"EXTERNAL_APPROVAL_CHANGED",new[]{"Dış dosyalar değişti. Yeniden onaylayın.","Externe Dateien geändert. Erneut bestätigen."}},
+        {"REPARSE_POINT",new[]{"Klasör veya dosya yönlendirmesi güvenlik nedeniyle reddedildi.","Datei- oder Ordnerumleitung aus Sicherheitsgründen abgelehnt."}},
+        {"INSTALL_NOT_MANAGED",new[]{"Bu klasör Şahin kurulum merkezine ait doğrulanmış kurulum değil.","Ordner ist keine bestätigte Sahin-Installation."}},
+        {"INTERRUPTED_UPDATE_REVIEW",new[]{"Yarım kalan güncelleme bulundu. Veri klasörlerini silmeyin.","Unterbrochene Aktualisierung erkannt. Datenordner nicht löschen."}},
+        {"STOP_SERVICE_FIRST",new[]{"Önce hizmeti durdurun.","Zuerst Dienst stoppen."}},
+        {"CLOSE_DESKTOP_FIRST",new[]{"Önce personel uygulamalarını kapatın.","Zuerst Arbeitsplatzanwendungen schließen."}},
+        {"SETUP_TIMEOUT",new[]{"Veri hazırlama zaman aşımına uğradı. Verileri silmeden tekrar deneyin.","Zeitüberschreitung bei der Datenvorbereitung. Ohne Datenlöschung erneut versuchen."}},
+        {"INVALID_HEALTH_ORIGIN",new[]{"Geçerli yerel HTTP veya HTTPS adresi girin.","Gültige lokale HTTP- oder HTTPS-Adresse eingeben."}},
+        {"UNEXPECTED_HEALTH_RESPONSE",new[]{"Bu adreste beklenen Şahin sunucusu bulunamadı.","An dieser Adresse wurde nicht der erwartete Sahin-Server gefunden."}},
         {"INVALID_ID",new[]{"Şube kodu ve kullanıcı kodları yalnız harf (A-Z), rakam, tire veya alt çizgi içermeli. 'demo' ayrılmıştır.","Filial- und Benutzer-ID: nur A-Z, Ziffern, Bindestrich oder Unterstrich. 'demo' ist reserviert."}},
         {"INVALID_TEXT",new[]{"Şube adını ve gerekli metin alanlarını doldurun.","Filialname und Pflichttexte ausfüllen."}},
         {"INVALID_TIMEZONE",new[]{"Geçerli saat dilimi girin (örn. Europe/Berlin).","Gültige Zeitzone eingeben (z. B. Europe/Berlin)."}},
@@ -17,6 +46,7 @@ internal static class SetupMessages {
     };
     internal static string Explain(string code,bool german) {
         string[] pair;
-        return Messages.TryGetValue(code,out pair)?pair[german?1:0]+" ("+code+")":code;
+        string key=code.Split(':')[0];
+        return Messages.TryGetValue(key,out pair)?pair[german?1:0]+" ("+code+")":(german?"Vorgang nicht abgeschlossen. Technischer Hinweis: ":"İşlem tamamlanamadı. Teknik bilgi: ")+code;
     }
 }

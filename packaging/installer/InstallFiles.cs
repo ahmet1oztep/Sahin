@@ -112,7 +112,6 @@ internal static class InstallFiles {
             if (!File.Exists(Path.Combine(folder, Executable(role)))) throw new IOException("PACKAGE_INCOMPLETE");
             PayloadManifest.Read(folder,role,true);
             if (role != "client" && (!File.Exists(Path.Combine(folder, "apps", "runtime", "setup-bridge.mjs")) ||
-                 !File.Exists(Path.Combine(folder, "Install-Service.ps1")) ||
                  !File.Exists(Path.Combine(folder, "runtime", "node.exe")))) throw new IOException("PACKAGE_INCOMPLETE");
         }
     }

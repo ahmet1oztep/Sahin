@@ -20,10 +20,6 @@ foreach ($item in @(@{Folder='01-Market-Yerel-Sunucusu';Kind='local';Exe='SahinM
  Copy-Item (Join-Path $root 'apps/runtime') (Join-Path $dest 'apps/runtime') -Recurse
  New-Item (Join-Path $dest 'apps/preview') -ItemType Directory -Force | Out-Null
  foreach ($module in @('preview-controls.mjs','designs.mjs','customer-view.mjs','customer-fixtures.mjs','customer-styles.mjs','role-surface.mjs','warehouse-model.mjs','domain.mjs')) { Copy-Item (Join-Path $root ('apps/preview/'+$module)) (Join-Path $dest 'apps/preview') }
- Copy-Item (Join-Path $root 'packaging/Install-Service.ps1') $dest
- $tokens=$null; $errors=$null
- [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $dest 'Install-Service.ps1'),[ref]$tokens,[ref]$errors) | Out-Null
- if ($errors.Count -gt 0) { throw 'Service installer syntax invalid' }
  Set-Content (Join-Path $dest 'runtime-kind.txt') $item.Kind -Encoding ascii
  $exe=Join-Path $dest $item.Exe
  & $csc /nologo /target:exe /platform:x64 /reference:System.ServiceProcess.dll /win32icon:"$(Join-Path $root 'assets/brand/sahin.ico')" "/out:$exe" (Join-Path $root 'packaging/Launcher.cs')
@@ -70,7 +66,12 @@ $sources = @(Get-ChildItem (Join-Path $root 'packaging/installer') -Filter '*.cs
 & $csc /nologo /target:winexe /platform:x64 /codepage:65001 /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Web.Extensions.dll /reference:System.ServiceProcess.dll /win32icon:"$(Join-Path $root 'assets/brand/sahin.ico')" "/out:$installer" $sources
 if ($LASTEXITCODE -ne 0) { throw 'Installer compilation failed' }
 $p = Start-Process -FilePath $installer -ArgumentList '--check-package' -PassThru -Wait
-if ($p.ExitCode -ne 0) { throw 'Installer package safety check failed' }
+if ($p.ExitCode -ne 0) { if(Test-Path (Join-Path $out 'installer-test-error.txt')){Get-Content (Join-Path $out 'installer-test-error.txt')}; throw 'Installer package safety check failed' }
+if ($env:GITHUB_ACTIONS -eq 'true') {
+ $p=Start-Process -FilePath $installer -ArgumentList '--check-service' -PassThru -Wait
+ if($p.ExitCode -ne 0){if(Test-Path (Join-Path $out 'installer-test-error.txt')){Get-Content (Join-Path $out 'installer-test-error.txt')};throw 'Real Windows SCM test failed'}
+ Write-Host 'SAHIN_NATIVE_SCM_OK local central retry data-preserved'
+}
 Write-Host 'SAHIN_INSTALLER_CHECK_OK'
 New-Item (Join-Path $out '10-Gelistirici-Kaynak-Kodlari') -ItemType Directory -Force | Out-Null
 foreach ($name in @('packages','apps','assets','tests','scripts','docs','packaging','delivery','README.md')) { Copy-Item (Join-Path $root $name) (Join-Path $out '10-Gelistirici-Kaynak-Kodlari') -Recurse -Force }

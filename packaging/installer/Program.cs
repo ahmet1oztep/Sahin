@@ -11,10 +11,16 @@ internal static class Program {
             if (Array.IndexOf(args,"--check-package") >= 0) {
                 InstallFiles.CheckPackage(root); InstallFiles.SelfTest(); CodeSwap.SelfTest(); ProvisioningSelfTest.Run(root); return 0;
             }
+            if (Array.IndexOf(args,"--check-service") >= 0) { ServiceSetupSelfTest.Run(root); return 0; }
             var identity = WindowsIdentity.GetCurrent();
             if (!new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator)) {
-                MessageBox.Show("Yönetici olarak çalıştırın. / Als Administrator ausführen.", "Şahin");
-                return 1;
+                try {
+                    var elevated=new System.Diagnostics.ProcessStartInfo(Application.ExecutablePath);
+                    elevated.UseShellExecute=true;elevated.Verb="runas";
+                    System.Diagnostics.Process.Start(elevated);return 0;
+                } catch(System.ComponentModel.Win32Exception) {
+                    MessageBox.Show("Kurulum için Windows yönetici onayı gerekir. / Die Einrichtung benötigt Windows-Administratorrechte.","Şahin");return 1;
+                }
             }
             InstallFiles.CheckPackage(root);
             Application.EnableVisualStyles();
@@ -26,7 +32,7 @@ internal static class Program {
             }
             return 0;
         } catch (Exception ex) {
-            if (Array.IndexOf(args,"--check-package") < 0) MessageBox.Show(ex.Message,"Şahin");
+            if (Array.IndexOf(args,"--check-package") >= 0 || Array.IndexOf(args,"--check-service") >= 0) { try { File.WriteAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"installer-test-error.txt"),ex.ToString()); } catch {} } else MessageBox.Show(ex.Message,"Şahin");
             return 1;
         }
     }

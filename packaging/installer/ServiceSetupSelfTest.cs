@@ -1,0 +1,52 @@
+using System;
+using System.IO;
+using System.Collections.Generic;
+using System.ServiceProcess;
+using System.Runtime.InteropServices;
+using System.Threading;
+internal static class ServiceSetupSelfTest {
+    [DllImport("advapi32.dll",SetLastError=true,CharSet=CharSet.Unicode)] static extern IntPtr OpenSCManager(string a,string b,uint c);
+    [DllImport("advapi32.dll",SetLastError=true,CharSet=CharSet.Unicode)] static extern IntPtr OpenService(IntPtr a,string b,uint c);
+    [DllImport("advapi32.dll",SetLastError=true)] static extern bool DeleteService(IntPtr a);
+    [DllImport("advapi32.dll",SetLastError=true)] static extern bool CloseServiceHandle(IntPtr a);
+    internal static void Run(string package){
+        if(Environment.GetEnvironmentVariable("GITHUB_ACTIONS")!="true")throw new IOException("CI_ONLY");
+        foreach(string role in new[]{"local","central"}){
+            string target=InstallFiles.Destination(role),name=UpdateManager.ServiceName(role);
+            if(Directory.Exists(target)||File.Exists(target))throw new IOException("TEST_TARGET_EXISTS");
+            using(var key=Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\"+name))
+                if(key!=null)throw new IOException("TEST_SERVICE_EXISTS");
+            bool installed=false;
+            try{
+                InstallFiles.Install(Path.Combine(package,InstallFiles.Source(role)),target,role);installed=true;
+                var plan=new Dictionary<string,object>{{"host","127.0.0.1"},{"port",role=="local"?"18781":"18782"},{"tlsKey",""},{"tlsCert",""}};
+                if(role=="local"){
+                    plan["store"]=new{id="pilot01",name="Test",timezone="Europe/Berlin"};
+                    foreach(var key in new[]{"uiOrigin","transferEndpoint","stockKeyPath"})plan[key]="";
+                    plan["ownerId"]="owner";plan["posId"]="pos-terminal";plan["sourceId"]="pos-source";
+                    plan["masterFiles"]=new Dictionary<string,string>{{"staff",""},{"suppliers",""},{"locations",""},{"products",""}};
+                }else plan["stores"]=new[]{new{id="pilot01",name="Test",timezone="Europe/Berlin"}};
+                Provisioning.Create(target,role,plan);
+                string marker=Path.Combine(target,"data","preserve-test.txt");File.WriteAllText(marker,"preserved");
+                bool refused=false;
+                try{ServiceSetup.Run(target,role,new[]{"C:\\not-approved"});}catch(IOException ex){refused=ex.Message=="EXTERNAL_APPROVAL_CHANGED";}
+                if(!refused)throw new IOException("APPROVAL_TEST_FAILED");
+                ServiceSetup.Run(target,role,new string[0]);
+                if(ServiceSetup.Health(target,role,"")!="HEALTH_OK")throw new IOException("SCM_HEALTH_TEST_FAILED");
+                ServiceSetup.Run(target,role,new string[0]);
+                UpdateManager.Stop(target,role);
+                ServiceSetup.Run(target,role,new string[0]);
+                if(ServiceSetup.Health(target,role,"")!="HEALTH_OK"||File.ReadAllText(marker)!="preserved")throw new IOException("SCM_RETRY_TEST_FAILED");
+                UpdateManager.Stop(target,role);
+            }finally{
+                if(installed){
+                    UpdateManager.Stop(target,role);
+                    IntPtr manager=OpenSCManager(null,null,1);
+                    if(manager==IntPtr.Zero)throw new IOException("TEST_SCM_ACCESS_FAILED");
+                    try{IntPtr svc=OpenService(manager,name,0x10000);if(svc!=IntPtr.Zero){try{if(!DeleteService(svc))throw new IOException("TEST_SERVICE_DELETE_FAILED");}finally{CloseServiceHandle(svc);}}}finally{CloseServiceHandle(manager);}
+                    Directory.Delete(target,true);
+                }
+            }
+        }
+    }
+}

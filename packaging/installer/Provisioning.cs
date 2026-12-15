@@ -63,22 +63,10 @@ internal static class Provisioning {
             .Where(x=>!x.StartsWith(data,StringComparison.OrdinalIgnoreCase))
             .Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(x=>x,StringComparer.OrdinalIgnoreCase).ToArray();
     }
-    internal static string StartServiceSetup(string target,string[] approved) {
-        if(!ExternalFiles(target).SequenceEqual(approved,StringComparer.OrdinalIgnoreCase))throw new IOException("EXTERNAL_APPROVAL_CHANGED");
-        string approval=Path.Combine(target,".service-approval-"+Guid.NewGuid().ToString("N")+".json");
-        try {
-            File.WriteAllText(approval,new JavaScriptSerializer().Serialize(approved),new UTF8Encoding(false));
-            var info=new ProcessStartInfo(Path.Combine(Environment.SystemDirectory,"WindowsPowerShell","v1.0","powershell.exe"),
-                "-NoProfile -NonInteractive -File "+Quote(Path.Combine(target,"Install-Service.ps1"))+" -Confirmed -ApprovalFile "+Quote(approval));
-            info.WorkingDirectory=target;info.UseShellExecute=false;info.CreateNoWindow=true;
-            info.RedirectStandardOutput=true;info.RedirectStandardError=true;
-            using(var child=Process.Start(info)) {
-                var output=child.StandardOutput.ReadToEndAsync();var error=child.StandardError.ReadToEndAsync();
-                child.WaitForExit();Task.WaitAll(output,error);
-                if(child.ExitCode!=0)throw new Exception("SERVICE_SETUP_FAILED");
-            }
-            return "SERVICE_STARTED";
-        } finally {if(File.Exists(approval))File.Delete(approval);}
+    internal static string CheckHealthOriginRequired(string target,string role) {
+        if(role=="client")return null;
+        var c=Config(target);
+        return !String.IsNullOrEmpty(Get(c,"tlsKey"))&&String.IsNullOrEmpty(Get(c,"uiOrigin"))?"TLS_HEALTH_ORIGIN_REQUIRED":null;
     }
     internal static string CheckHealth(string target,string role,string suppliedOrigin) {
         string origin=suppliedOrigin.Trim();

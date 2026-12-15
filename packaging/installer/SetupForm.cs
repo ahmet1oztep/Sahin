@@ -14,6 +14,7 @@ internal sealed class SetupForm : Form {
     readonly Button install = new Button(), service = new Button(), health = new Button(), update = new Button(), rollback = new Button(), stop = new Button();
     readonly Dictionary<string,TextBox> values = new Dictionary<string,TextBox>();
     string installedTarget, installedRole;
+    bool refreshing;
     bool busy;
     string T(string tr,string de) { return language.SelectedIndex == 1 ? de : tr; }
     string Role { get { return new[]{"local","central","client"}[Math.Max(0,role.SelectedIndex)]; } }
@@ -42,7 +43,7 @@ internal sealed class SetupForm : Form {
         layout.Controls.Add(fields); layout.Controls.Add(actions); layout.Controls.Add(status);
         Controls.Add(layout);
         RefreshRoles();
-        role.SelectedIndexChanged += delegate { if(!busy) RefreshFields(); };
+        role.SelectedIndexChanged += delegate { if(!busy&&!refreshing) RefreshFields(); };
         language.SelectedIndexChanged += delegate { if(!busy) { RefreshRoles(); RefreshFields(); } };
         install.Click += async delegate { await InstallAsync(); };
         service.Click += async delegate { await ServerActionAsync(true); };
@@ -54,9 +55,9 @@ internal sealed class SetupForm : Form {
         RefreshFields();
     }
     void RefreshRoles() {
-        int index=Math.Max(0,role.SelectedIndex); role.Items.Clear();
+        refreshing=true; int index=Math.Max(0,role.SelectedIndex); role.Items.Clear();
         role.Items.AddRange(new object[]{T("Market sunucusu","Filialserver"),T("Merkezi sunucu","Zentralserver"),T("Personel bilgisayarı","Arbeitsplatz")});
-        role.SelectedIndex=index;
+        role.SelectedIndex=index; refreshing=false;
     }
     void Field(string key,string title,string initial="",bool file=false) {
         var row=new FlowLayoutPanel { AutoSize=true, FlowDirection=FlowDirection.LeftToRight, WrapContents=false };
@@ -79,8 +80,8 @@ internal sealed class SetupForm : Form {
         values["roleMarker"]=new TextBox { Text=Role };
         heading.Text=T("Şahin Kurulum Merkezi","Sahin Einrichtungszentrum");
         targetLabel.Text=InstallFiles.Destination(Role);
-        install.Text=T("Kur ve yapılandır","Installieren und konfigurieren");
-        service.Text=T("Windows hizmetini kur","Windows-Dienst einrichten");
+        install.Text=T("Kur ve otomatik başlat","Installieren und automatisch starten");
+        service.Text=T("Sunucuyu başlat / onar","Server starten / reparieren");
         health.Text=T("Bağlantıyı denetle","Verbindung prüfen");
         string target=InstallFiles.Destination(Role);
         bool configured=Role!="client"&&InstallFiles.OwnedInstall(target,Role)&&File.Exists(Path.Combine(target,"data","config.json"));
@@ -94,7 +95,8 @@ internal sealed class SetupForm : Form {
         if(InstallFiles.Interrupted(target)){
             install.Enabled=service.Enabled=update.Enabled=rollback.Enabled=stop.Enabled=false;
             status.Text=T("Yarım kalan güncelleme bulundu. Veri klasörlerini silmeyin; yetkili kurtarma gerekiyor.","Unterbrochene Aktualisierung erkannt. Datenordner nicht löschen; Administratorprüfung erforderlich.");
-        } else install.Enabled=true;
+        } else install.Enabled=!configured && !InstallFiles.OwnedInstall(target,"client");
+        fields.Controls.Add(new Label {AutoSize=true,MaximumSize=new Size(600,0),Text=configured?T("Mevcut veriler bulundu. Yeniden kurulum gerekmiyor; sunucuyu başlat / onar düğmesine basın.","Vorhandene Daten gefunden. Keine Neuinstallation nötig; Server starten / reparieren wählen."):T("1. Bileşeni seçin. 2. Gerekli alanları doldurun. 3. Kurulumu başlatın. Diğer alanlar isteğe bağlıdır.","1. Komponente wählen. 2. Pflichtfelder ausfüllen. 3. Installation starten. Weitere Angaben sind optional.")});
         if(Role=="client") {
             fields.Controls.Add(new Label { AutoSize=true, MaximumSize=new Size(460,0), Text=T("Personel uygulaması kurulur. İlk açılışta market sunucusu adresi ve erişim bilgileri girilir.","Der Arbeitsplatz wird installiert. Beim ersten Start Serveradresse und Zugangsdaten eingeben.") });
             Field("healthOrigin",T("Market sunucusu adresi","Filialserver-Adresse"),"http://127.0.0.1:8781");
@@ -151,17 +153,19 @@ internal sealed class SetupForm : Form {
                 approved=Provisioning.ExternalFiles(target);
                 string explanation=T("Windows otomatik hizmeti kurulsun veya başlatılsın mı?","Automatischen Windows-Dienst einrichten oder starten?");
                 if(approved.Length>0)explanation+="\n\n"+T("Hizmete yalnız şu dosyalar için okuma izni verilecek:","Der Dienst erhält Leserechte nur für diese Dateien:")+"\n"+String.Join("\n",approved);
-                if(MessageBox.Show(explanation,Text,MessageBoxButtons.YesNo)!=DialogResult.Yes)return;
-            } catch(Exception ex){status.Text=ex.Message;return;}
+                if(approved.Length>0&&MessageBox.Show(explanation,Text,MessageBoxButtons.YesNo)!=DialogResult.Yes){status.Text=T("Veriler hazır. Dış dosya izni onaylandığında başlatabilirsiniz.","Daten bereit. Nach Freigabe externer Dateien starten.");return;}
+            } catch(Exception ex){status.Text=SetupMessages.Explain(ex.Message,language.SelectedIndex==1);return;}
         }
-        busy=true; install.Enabled=service.Enabled=health.Enabled=role.Enabled=language.Enabled=false;
+        busy=true; fields.Enabled=update.Enabled=rollback.Enabled=stop.Enabled=install.Enabled=service.Enabled=health.Enabled=role.Enabled=language.Enabled=false;
+        status.Text=T("Windows hizmeti ve bağlantı denetleniyor…","Windows-Dienst und Verbindung werden geprüft…");
         try {
-            string result=await Task.Run(()=>createService?(UpdateManager.StartExisting(target,component)?"SERVICE_STARTED":Provisioning.StartServiceSetup(target,approved)):Provisioning.CheckHealth(target,component,healthOrigin));
-            status.Text=result=="EXTERNAL_APPROVAL"?T("Dış TLS dosyaları için açılan konsolda erişim izinlerini onaylayın; ardından bağlantıyı denetleyin.","Externe TLS-Dateien im Konsolenfenster bestätigen; danach Verbindung prüfen."):
-                result=="SERVICE_STARTED"?T("Hizmet kuruldu. Bağlantıyı denetleyin.","Dienst eingerichtet. Verbindung prüfen."):
-                result=="HEALTH_OK"?T("Sunucu sağlık kontrolü başarılı.","Server-Zustandsprüfung erfolgreich."):result;
-        } catch(Exception ex) { status.Text=T("İşlem tamamlanamadı: ","Vorgang fehlgeschlagen: ")+ex.Message; }
-        finally { busy=false; install.Enabled=role.Enabled=language.Enabled=true; RefreshFields(); }
+            string result=await Task.Run(()=>{
+                if(createService){ServiceSetup.Run(target,component,approved);return ServiceSetup.Health(target,component,healthOrigin);}
+                return Provisioning.CheckHealth(target,component,healthOrigin);
+            });
+            status.Text=result=="HEALTH_OK"?T("Hazır. Sunucu bağlantısı doğrulandı.","Bereit. Serververbindung bestätigt."):SetupMessages.Explain(result,language.SelectedIndex==1);
+        } catch(Exception ex) { status.Text=T("Veriler korundu. ","Daten bleiben erhalten. ")+SetupMessages.Explain(ex.Message,language.SelectedIndex==1); }
+        finally { busy=false; fields.Enabled=install.Enabled=role.Enabled=language.Enabled=true; RefreshFields(); }
     }
     async Task UpdateAsync(bool back,bool stopOnly) {
         string component=Role,target=InstallFiles.Destination(component);
@@ -177,7 +181,7 @@ internal sealed class SetupForm : Form {
             });
             status.Text=result=="STOPPED"?T("Hizmet durduruldu.","Dienst gestoppt."):
                 T("Kod değişimi tamamlandı. Veriler korundu. Sunucuyu başlatıp bağlantıyı denetleyin.","Codewechsel abgeschlossen. Daten erhalten. Server starten und Verbindung prüfen.");
-        } catch(Exception ex) { status.Text=T("İşlem tamamlanamadı: ","Vorgang fehlgeschlagen: ")+ex.Message; }
+        } catch(Exception ex) { status.Text=T("İşlem tamamlanamadı: ","Vorgang fehlgeschlagen: ")+SetupMessages.Explain(ex.Message,language.SelectedIndex==1); }
         finally {busy=false; role.Enabled=language.Enabled=fields.Enabled=install.Enabled=true; RefreshFields();}
     }
     async Task InstallAsync() {
@@ -197,6 +201,7 @@ internal sealed class SetupForm : Form {
             }
         }
         var plan=component=="client"?null:Plan();
+        bool configuredNow=false;
         if(MessageBox.Show(destination+"\n\n"+(resume?T("Yarım kalan yapılandırma yeniden denensin mi?","Unvollständige Konfiguration erneut versuchen?"):T("Yeni kurulum başlatılsın mı?","Neue Installation starten?")),Text,MessageBoxButtons.YesNo)!=DialogResult.Yes) return;
         busy=true; install.Enabled=false; service.Enabled=false; role.Enabled=false; language.Enabled=false; fields.Enabled=false;
         status.Text=T("Dosyalar kuruluyor…","Dateien werden installiert…");
@@ -210,11 +215,13 @@ internal sealed class SetupForm : Form {
             if(component=="client") {
                 status.Text=T("Kurulum tamamlandı. Ortak masaüstündeki Şahin kısayolunu normal kullanıcı olarak açın.","Installation abgeschlossen. Sahin-Verknüpfung auf dem gemeinsamen Desktop als normaler Benutzer öffnen.");
             } else {
-                status.Text=T("Veri tabanı hazır. Windows hizmetini kur düğmesiyle devam edin.","Datenbank bereit. Weiter mit Windows-Dienst einrichten.");
+                configuredNow=true;
+                status.Text=T("Veri tabanı hazır. Sunucu başlatılıyor…","Datenbank bereit. Server startet…");
                 service.Enabled=health.Enabled=true;
             }
         } catch(Exception ex) {
             status.Text=T("Kurulum tamamlanamadı; mevcut veriler silinmedi. ","Installation nicht abgeschlossen; vorhandene Daten bleiben erhalten. ")+SetupMessages.Explain(ex.Message,language.SelectedIndex==1);
         } finally { busy=false; install.Enabled=true; role.Enabled=true; language.Enabled=true; fields.Enabled=true; RefreshFields(); }
+        if(configuredNow)await ServerActionAsync(true);
     }
 }

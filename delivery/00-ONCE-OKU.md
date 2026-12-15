@@ -13,6 +13,9 @@ ZIP vollständig in einen separaten Ordner entpacken. SahinKurulum.exe als Admin
 | SahinMarket.exe | Program Files/SahinMarket — market sunucusu / Filialserver |
 | Sahin.exe | Program Files/SahinDesktop — personel / Arbeitsplatz |
 
+Kurulum merkezi hizmeti ve bağlantıyı otomatik hazırlar. Mevcut veri varsa Sunucuyu başlat / onar seçin; klasörü silmeyin. PowerShell gerekmez.
+Die Einrichtung startet Dienst und Verbindungsprüfung automatisch. Bei vorhandenen Daten Server starten / reparieren wählen; Ordner nicht löschen. Kein PowerShell nötig.
+
 Sıra: merkez, market, personel. Mevcut kurulumda güncelleme öncesi ayrı doğrulanmış yedek alın.
 Reihenfolge: Zentrale, Filiale, Arbeitsplatz. Vor Aktualisierung separate geprüfte Sicherung anlegen.
 
