@@ -11,7 +11,7 @@ internal sealed class SetupForm : Form {
     readonly ComboBox role = new ComboBox(), language = new ComboBox();
     readonly FlowLayoutPanel fields = new FlowLayoutPanel();
     readonly Label heading = new Label(), status = new Label(), targetLabel = new Label();
-    readonly Button install = new Button(), service = new Button(), health = new Button();
+    readonly Button install = new Button(), service = new Button(), health = new Button(), update = new Button(), rollback = new Button(), stop = new Button();
     readonly Dictionary<string,TextBox> values = new Dictionary<string,TextBox>();
     string installedTarget, installedRole;
     bool busy;
@@ -37,6 +37,7 @@ internal sealed class SetupForm : Form {
         install.AutoSize=true; service.AutoSize=true; service.Enabled=false;
         health.AutoSize=true; health.Enabled=false;
         actions.Controls.Add(install); actions.Controls.Add(service); actions.Controls.Add(health);
+        foreach(var b in new[]{update,rollback,stop}) { b.AutoSize=true; actions.Controls.Add(b); }
         layout.Controls.Add(heading); layout.Controls.Add(selectors); layout.Controls.Add(targetLabel);
         layout.Controls.Add(fields); layout.Controls.Add(actions); layout.Controls.Add(status);
         Controls.Add(layout);
@@ -46,6 +47,9 @@ internal sealed class SetupForm : Form {
         install.Click += async delegate { await InstallAsync(); };
         service.Click += async delegate { await ServerActionAsync(true); };
         health.Click += async delegate { await ServerActionAsync(false); };
+        update.Click += async delegate { await UpdateAsync(false,false); };
+        rollback.Click += async delegate { await UpdateAsync(true,false); };
+        stop.Click += async delegate { await UpdateAsync(false,true); };
         FormClosing += delegate(object sender,FormClosingEventArgs e) { if(busy) e.Cancel=true; };
         RefreshFields();
     }
@@ -81,6 +85,12 @@ internal sealed class SetupForm : Form {
         string target=InstallFiles.Destination(Role);
         bool configured=Role!="client"&&InstallFiles.OwnedInstall(target,Role)&&File.Exists(Path.Combine(target,"data","config.json"));
         service.Enabled=health.Enabled=configured;
+        update.Text=T("Güncelle / onar","Aktualisieren / reparieren");
+        rollback.Text=T("Önceki koda dön","Vorherigen Code wiederherstellen");
+        stop.Text=T("Hizmeti durdur","Dienst stoppen");
+        update.Enabled=InstallFiles.OwnedInstall(target,Role)&&(Role=="client"||configured);
+        rollback.Enabled=update.Enabled&&Directory.Exists(CodeSwap.Previous(target));
+        stop.Enabled=configured;
         if(Role=="client") {
             fields.Controls.Add(new Label { AutoSize=true, MaximumSize=new Size(460,0), Text=T("Personel uygulaması kurulur. İlk açılışta market sunucusu adresi ve erişim bilgileri girilir.","Der Arbeitsplatz wird installiert. Beim ersten Start Serveradresse und Zugangsdaten eingeben.") });
             return;
@@ -129,12 +139,29 @@ internal sealed class SetupForm : Form {
         if(createService&&MessageBox.Show(T("Windows otomatik hizmeti kurulsun mu?","Automatischen Windows-Dienst einrichten?"),Text,MessageBoxButtons.YesNo)!=DialogResult.Yes)return;
         busy=true; install.Enabled=service.Enabled=health.Enabled=role.Enabled=language.Enabled=false;
         try {
-            string result=await Task.Run(()=>createService?Provisioning.StartServiceSetup(target):Provisioning.CheckHealth(target,component));
+            string result=await Task.Run(()=>createService?(UpdateManager.StartExisting(target,component)?"SERVICE_STARTED":Provisioning.StartServiceSetup(target)):Provisioning.CheckHealth(target,component));
             status.Text=result=="EXTERNAL_APPROVAL"?T("Dış TLS dosyaları için açılan konsolda erişim izinlerini onaylayın; ardından bağlantıyı denetleyin.","Externe TLS-Dateien im Konsolenfenster bestätigen; danach Verbindung prüfen."):
                 result=="SERVICE_STARTED"?T("Hizmet kuruldu. Bağlantıyı denetleyin.","Dienst eingerichtet. Verbindung prüfen."):
                 result=="HEALTH_OK"?T("Sunucu sağlık kontrolü başarılı.","Server-Zustandsprüfung erfolgreich."):result;
         } catch(Exception ex) { status.Text=T("İşlem tamamlanamadı: ","Vorgang fehlgeschlagen: ")+ex.Message; }
         finally { busy=false; install.Enabled=service.Enabled=health.Enabled=role.Enabled=language.Enabled=true; }
+    }
+    async Task UpdateAsync(bool back,bool stopOnly) {
+        string component=Role,target=InstallFiles.Destination(component);
+        if(!InstallFiles.OwnedInstall(target,component))return;
+        string message=stopOnly?T("Sunucu durdurulsun mu?","Server anhalten?"):
+            T("İşletme verileri korunur. Sunucu durdurulmuş ve personel uygulamaları kapalı olmalıdır. Yalnız güvenilir aynı şema sürümü kullanın.","Betriebsdaten bleiben erhalten. Server anhalten und Arbeitsplätze schließen. Nur vertrauenswürdige Version mit gleichem Schema verwenden.");
+        if(MessageBox.Show(message,Text,MessageBoxButtons.YesNo)!=DialogResult.Yes)return;
+        busy=true;role.Enabled=language.Enabled=fields.Enabled=install.Enabled=service.Enabled=health.Enabled=update.Enabled=rollback.Enabled=stop.Enabled=false;
+        try {
+            string result=await Task.Run(()=>{
+                if(stopOnly){UpdateManager.Stop(target,component);return "STOPPED";}
+                return UpdateManager.Apply(root,target,component,back);
+            });
+            status.Text=result=="STOPPED"?T("Hizmet durduruldu.","Dienst gestoppt."):
+                T("Kod değişimi tamamlandı. Veriler korundu. Sunucuyu başlatıp bağlantıyı denetleyin.","Codewechsel abgeschlossen. Daten erhalten. Server starten und Verbindung prüfen.");
+        } catch(Exception ex) { status.Text=T("İşlem tamamlanamadı: ","Vorgang fehlgeschlagen: ")+ex.Message; }
+        finally {busy=false; role.Enabled=language.Enabled=fields.Enabled=install.Enabled=true; RefreshFields();}
     }
     async Task InstallAsync() {
         string component=Role, destination=InstallFiles.Destination(component);
@@ -161,6 +188,6 @@ internal sealed class SetupForm : Form {
             }
         } catch(Exception ex) {
             status.Text=T("Kurulum tamamlanamadı; mevcut veriler silinmedi. ","Installation nicht abgeschlossen; vorhandene Daten bleiben erhalten. ")+ex.Message;
-        } finally { busy=false; install.Enabled=true; role.Enabled=true; language.Enabled=true; fields.Enabled=true; }
+        } finally { busy=false; install.Enabled=true; role.Enabled=true; language.Enabled=true; fields.Enabled=true; RefreshFields(); }
     }
 }

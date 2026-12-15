@@ -50,6 +50,20 @@ internal static class InstallFiles {
                 PropagationFlags.None,AccessControlType.Allow));
         Directory.SetAccessControl(folder,acl);
     }
+    // Copy only inherited ACLs from the root for new code; never touch live data ACLs.
+    internal static void InheritCodeAcl(string root) {
+        foreach(string folder in Directory.GetDirectories(root)) {
+            var acl=new DirectorySecurity();
+            acl.SetAccessRuleProtection(false,false);
+            Directory.SetAccessControl(folder,acl);
+            InheritCodeAcl(folder);
+        }
+        foreach(string file in Directory.GetFiles(root)) {
+            var acl=new FileSecurity();
+            acl.SetAccessRuleProtection(false,false);
+            File.SetAccessControl(file,acl);
+        }
+    }
     internal static bool OwnedInstall(string target,string role) {
         if (!Directory.Exists(target)) return false;
         if ((File.GetAttributes(target) & FileAttributes.ReparsePoint) != 0) return false;
@@ -78,6 +92,7 @@ internal static class InstallFiles {
         foreach (string role in new[] {"local", "central", "client"}) {
             string folder = Path.Combine(root, Source(role));
             if (!File.Exists(Path.Combine(folder, Executable(role)))) throw new IOException("PACKAGE_INCOMPLETE");
+            PayloadManifest.Read(folder,role,true);
             if (role != "client" && (!File.Exists(Path.Combine(folder, "apps", "runtime", "setup-bridge.mjs")) ||
                  !File.Exists(Path.Combine(folder, "Install-Service.ps1")) ||
                  !File.Exists(Path.Combine(folder, "runtime", "node.exe")))) throw new IOException("PACKAGE_INCOMPLETE");

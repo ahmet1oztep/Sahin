@@ -9,7 +9,7 @@ internal static class Program {
         try {
             string root = AppDomain.CurrentDomain.BaseDirectory;
             if (Array.IndexOf(args,"--check-package") >= 0) {
-                InstallFiles.CheckPackage(root); InstallFiles.SelfTest(); return 0;
+                InstallFiles.CheckPackage(root); InstallFiles.SelfTest(); CodeSwap.SelfTest(); return 0;
             }
             var identity = WindowsIdentity.GetCurrent();
             if (!new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator)) {
