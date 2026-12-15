@@ -54,12 +54,13 @@ export function validateReceiptLine({actor,storeId,expected,observed,asOf,policy
  return {quantity:qty,declaredQuantity,daysLeft:days,findings:f,canAccept:f.length===0&&qty>0,requiresReview:f.some(x=>x.route!=="local"),physicalContentsVerified:observed.countedUnits!=null};
 }
 // Approval cannot turn a wrong item or unsafe date into accepted inventory.
-export function planReceipt({actor,storeId,deliveryId,lineId,expected,observed,asOf,policy,approval=null}){
+export function planReceipt({actor,storeId,deliveryId,lineId,expected,observed,asOf,policy,approval=null,receiptVersion=null,lineVersion=null}){
  const v=validateReceiptLine({actor,storeId,expected,observed,asOf,policy});
  if(![deliveryId,lineId].every(x=>typeof x==="string"&&/^[A-Za-z0-9._-]{1,80}$/.test(x)))throw Error("INVALID_ID");
  const nonOverride=new Set(["invalid_barcode","unknown_barcode","wrong_product","case_mismatch","date_uncertain","expired_use","expired_mhd"]);
  if(v.quantity===0||v.findings.some(x=>nonOverride.has(x.code)))return {...v,status:"blocked",event:null};
  if(v.findings.length){if(!approval)return {...v,status:"awaiting_approval",event:null};requirePermission(approval.actor,"receipt.approve",storeId);
+ if(!Number.isSafeInteger(receiptVersion)||receiptVersion<1||!Number.isSafeInteger(lineVersion)||lineVersion<1||approval.receiptVersion!==receiptVersion||approval.lineVersion!==lineVersion||approval.approvedOn!==asOf)throw Error("STALE_APPROVAL");
  const codes=v.findings.map(x=>x.code).sort().join(",");if(approval.deliveryId!==deliveryId||approval.lineId!==lineId||approval.quantity!==v.quantity||approval.codes!==codes||approval.expiryDate!==observed.expiryDate||approval.batchCode!==observed.batchCode||approval.productId!==expected.productId||approval.netCostCents!==(observed.netCostCents??null)||approval.storeId!==storeId||approval.dateKind!==expected.dateKind||approval.declaredQuantity!==v.declaredQuantity||approval.countedUnits!==(observed.countedUnits??null))throw Error("APPROVAL_MISMATCH");}
  return {...v,status:"ready",event:{id:"receipt:"+deliveryId+":"+lineId,kind:"RECEIPT",storeId,productId:expected.productId,batchCode:observed.batchCode,expiryDate:observed.expiryDate??null,dateKind:expected.dateKind,delta:v.quantity,actorId:actor.id,approvedBy:approval?.actor?.id??null}};
 }

@@ -5,7 +5,7 @@ CREATE TABLE logistics_units(store_id TEXT NOT NULL REFERENCES stores(id),sscc T
 CREATE TRIGGER logistics_store_check BEFORE INSERT ON logistics_units WHEN NOT EXISTS(SELECT 1 FROM receipts WHERE id=NEW.receipt_id AND store_id=NEW.store_id) BEGIN SELECT RAISE(ABORT,'wrong store'); END;
 CREATE TRIGGER receipt_line_scope_insert BEFORE INSERT ON receipt_lines WHEN NEW.lot_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM lots l JOIN receipts r ON r.store_id=l.store_id WHERE r.id=NEW.receipt_id AND l.id=NEW.lot_id AND l.product_id=NEW.product_id) BEGIN SELECT RAISE(ABORT,'wrong lot'); END;
 CREATE TRIGGER receipt_line_scope_update BEFORE UPDATE ON receipt_lines WHEN NEW.lot_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM lots l JOIN receipts r ON r.store_id=l.store_id WHERE r.id=NEW.receipt_id AND l.id=NEW.lot_id AND l.product_id=NEW.product_id) BEGIN SELECT RAISE(ABORT,'wrong lot'); END;
-CREATE TABLE incidents(id TEXT PRIMARY KEY,store_id TEXT NOT NULL REFERENCES stores(id),receipt_id TEXT NOT NULL REFERENCES receipts(id),code TEXT NOT NULL,severity TEXT NOT NULL CHECK(severity IN('warning','critical')),route TEXT NOT NULL CHECK(route IN('local','review','manager','security')),status TEXT NOT NULL CHECK(status IN('detected','investigating','awaiting_approval','resolved','rejected')),opened_by TEXT NOT NULL REFERENCES staff(id),opened_at TEXT NOT NULL,version INTEGER NOT NULL CHECK(version>0));
+CREATE TABLE incidents(id TEXT PRIMARY KEY,store_id TEXT NOT NULL REFERENCES stores(id),receipt_id TEXT REFERENCES receipts(id),code TEXT NOT NULL,severity TEXT NOT NULL CHECK(severity IN('warning','critical')),route TEXT NOT NULL CHECK(route IN('local','review','manager','security')),status TEXT NOT NULL CHECK(status IN('detected','investigating','awaiting_approval','resolved','rejected')),opened_by TEXT NOT NULL REFERENCES staff(id),opened_at TEXT NOT NULL,version INTEGER NOT NULL CHECK(version>0),source_kind TEXT NOT NULL DEFAULT 'receipt' CHECK(source_kind IN('receipt','sale','campaign','count','integration')),source_id TEXT,CHECK((source_kind='receipt' AND receipt_id IS NOT NULL AND (source_id IS NULL OR source_id=receipt_id)) OR (source_kind!='receipt' AND receipt_id IS NULL AND source_id IS NOT NULL)));
 CREATE INDEX incident_queue ON incidents(store_id,status,route);
 CREATE TABLE incident_events(id TEXT PRIMARY KEY,incident_id TEXT NOT NULL REFERENCES incidents(id),actor_id TEXT NOT NULL REFERENCES staff(id),at_utc TEXT NOT NULL,from_status TEXT,to_status TEXT NOT NULL,reason_code TEXT NOT NULL,version INTEGER NOT NULL,UNIQUE(incident_id,version));
 CREATE TRIGGER incident_event_no_update BEFORE UPDATE ON incident_events BEGIN SELECT RAISE(ABORT,'immutable incident'); END;
@@ -20,8 +20,18 @@ CREATE TRIGGER receipt_event_update BEFORE UPDATE ON receipt_lines WHEN NEW.stat
 CREATE TRIGGER receipt_line_accepted_immutable BEFORE UPDATE ON receipt_lines WHEN OLD.status='accepted' BEGIN SELECT RAISE(ABORT,'accepted receipt immutable'); END;
 CREATE TRIGGER receipt_line_accepted_no_delete BEFORE DELETE ON receipt_lines WHEN OLD.status='accepted' BEGIN SELECT RAISE(ABORT,'accepted receipt immutable'); END;
 CREATE TRIGGER receipt_scope_immutable BEFORE UPDATE OF store_id,supplier_id,external_ref ON receipts BEGIN SELECT RAISE(ABORT,'immutable receipt identity'); END;
-CREATE TRIGGER incident_store_insert BEFORE INSERT ON incidents WHEN NOT EXISTS(SELECT 1 FROM receipts r WHERE r.id=NEW.receipt_id AND r.store_id=NEW.store_id) BEGIN SELECT RAISE(ABORT,'incident store mismatch'); END;
-CREATE TRIGGER incident_scope_immutable BEFORE UPDATE OF store_id,receipt_id ON incidents BEGIN SELECT RAISE(ABORT,'immutable incident scope'); END;
+CREATE TRIGGER incident_store_insert BEFORE INSERT ON incidents WHEN NEW.source_kind='receipt' AND NOT EXISTS(SELECT 1 FROM receipts r WHERE r.id=NEW.receipt_id AND r.store_id=NEW.store_id) BEGIN SELECT RAISE(ABORT,'incident store mismatch'); END;
+CREATE TRIGGER incident_scope_immutable BEFORE UPDATE OF store_id,receipt_id,source_kind,source_id ON incidents BEGIN SELECT RAISE(ABORT,'immutable incident scope'); END;
 CREATE TRIGGER correction_event_insert BEFORE INSERT ON stock_corrections WHEN NOT EXISTS(SELECT 1 FROM stock_events e JOIN stock_events o ON o.lot_id=e.lot_id WHERE e.id=NEW.event_id AND o.id=NEW.original_event_id AND e.kind='ADJUSTMENT') BEGIN SELECT RAISE(ABORT,'correction event mismatch'); END;
 CREATE TRIGGER correction_no_update BEFORE UPDATE ON stock_corrections BEGIN SELECT RAISE(ABORT,'immutable correction'); END;
 CREATE TRIGGER correction_no_delete BEFORE DELETE ON stock_corrections BEGIN SELECT RAISE(ABORT,'immutable correction'); END;
+
+-- Approval snapshots are immutable; the future transaction service reads them by ID.
+CREATE TABLE receipt_approvals(
+ id TEXT PRIMARY KEY,receipt_id TEXT NOT NULL REFERENCES receipts(id),line_id TEXT NOT NULL REFERENCES receipt_lines(id),
+ approved_by TEXT NOT NULL REFERENCES staff(id),receipt_version INTEGER NOT NULL CHECK(receipt_version>0),
+ line_version INTEGER NOT NULL CHECK(line_version>0),approved_on TEXT NOT NULL,
+ snapshot_json TEXT NOT NULL CHECK(json_valid(snapshot_json)),UNIQUE(receipt_id,line_id,receipt_version,line_version));
+CREATE TRIGGER receipt_approval_scope BEFORE INSERT ON receipt_approvals WHEN NOT EXISTS(SELECT 1 FROM receipt_lines l JOIN receipts r ON r.id=l.receipt_id WHERE l.id=NEW.line_id AND r.id=NEW.receipt_id AND l.version=NEW.line_version AND r.version=NEW.receipt_version) BEGIN SELECT RAISE(ABORT,'stale approval'); END;
+CREATE TRIGGER receipt_approval_no_update BEFORE UPDATE ON receipt_approvals BEGIN SELECT RAISE(ABORT,'immutable approval'); END;
+CREATE TRIGGER receipt_approval_no_delete BEFORE DELETE ON receipt_approvals BEGIN SELECT RAISE(ABORT,'immutable approval'); END;
