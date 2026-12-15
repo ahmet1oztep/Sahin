@@ -1,12 +1,26 @@
-// tasks: render one authorized workspace; all writes go through staff-actions.
-import { randomUUID } from "node:crypto";
-import { esc,money } from "./shell.mjs";
-import { field,select,input,table } from "./forms.mjs";
+// Warehouse tasks use familiar names instead of internal IDs; no task is marked complete by viewing it.
+import { esc } from "./shell.mjs";
 import { dailyTasks } from "../../../packages/storage/task-service.mjs";
-export function render(db,ctx){
- const {actor,storeId,at,lang,screen,q,result,model,rows,permission,manager,warehouse,de,t,name,form,search,empty}=ctx;
- let content="";
-  const tasks=dailyTasks(db,{actorId:actor.id,storeId,at}).tasks;
-  content='<ul class="list">'+tasks.map(x=>'<li><b>'+esc(x.kind)+'</b> · '+esc(x.targetId)+' · '+x.quantity+'</li>').join("")+'</ul>';if(!tasks.length)content+='<p>'+empty+'</p>';
- return content;
+export function render(db,{actor,storeId,at,model,lang,t,name,url,permission,empty}){
+ const tasks=dailyTasks(db,{actorId:actor.id,storeId,at}).tasks;
+ const lotById=new Map(model.rows.map(r=>[r.lotId,r]));
+ const labels={
+ review_hold:[t("Bloke ürünü kontrol et","Gesperrte Ware prüfen"),permission("stock.release")?"disposition":"hold"],
+ date_review:[t("Tarihi kontrol et, gerekiyorsa ayır","Datum prüfen, ggf. sperren"),"hold"],
+ expiry_check:[t("Yaklaşan tarihi doğrula","Nahes Datum prüfen"),"stock"],
+ putaway:[t("Ürünü yerleştir","Ware einräumen"),"move"],
+ replenish:[t("Rafı tamamla","Regal auffüllen"),"move"],
+ receipt_review:[t("Mal kabulü kontrol et","Wareneingang prüfen"),"receipts"],
+ receipt_close:[t("İrsaliyeyi kapat","Lieferschein abschließen"),"receipts"],
+ shortage_followup:[t("Eksik teslimatı takip et","Fehlmenge nachverfolgen"),"receipts"],
+ count_review:[t("Sayım farkını kontrol et","Zähldifferenz prüfen"),permission("stock.adjust")?"counts":"count"]
+ };
+ if(!tasks.length)return '<p>'+empty+'</p>';
+ return '<p class="muted">'+t("En acil iş üstte. Ürünü kontrol et, ilgili işlemi aç ve kaydet.","Dringendste Aufgabe zuerst. Ware prüfen, Vorgang öffnen und buchen.")+'</p><div class="decision-list">'+tasks.map(x=>{
+  const [label,screen]=labels[x.kind]??[x.kind,"stock"];
+  const lot=lotById.get(x.targetId)??model.rows.find(r=>r.productId===x.productId);
+  const product=lot?name(lot):x.targetId;
+  const href=url(screen)+(lot?"&amp;q="+encodeURIComponent(lot.gtin??lot.internalCode??lot.batchCode):"");
+  return '<article><div><b>'+esc(label)+'</b><small>'+esc(product)+(lot?' · '+esc(lot.batchCode):"")+(x.location?' · '+esc(x.location):"")+(x.expiryDate?' · '+esc(x.expiryDate):"")+'</small></div><div><b>'+x.quantity+' '+t("adet","Stück")+'</b><a class="decision-link" href="'+href+'">'+t("İşlemi aç","Vorgang öffnen")+'</a></div></article>';
+ }).join("")+'</div>';
 }

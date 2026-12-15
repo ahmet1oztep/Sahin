@@ -96,3 +96,16 @@ body[data-role=warehouse] .tile{min-height:105px}
 }
 
 `;
+
+export const decisionStyles = `
+.decision-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:14px; }
+.decision-card { background:var(--surface); border:1px solid var(--line); border-radius:12px; padding:18px; display:flex; flex-direction:column; gap:9px; }
+.decision-card strong { font-size:clamp(24px,3vw,35px); color:var(--text); font-variant-numeric:tabular-nums; }
+.decision-card p { color:var(--muted); margin:0; line-height:1.5; flex:1; }
+.decision-link { display:inline-flex; width:fit-content; min-height:42px; align-items:center; padding:8px 12px; border-radius:7px; background:var(--subtle); color:var(--text); border:1px solid var(--line); text-decoration:none; font-weight:600; }
+.decision-list { display:grid; gap:9px; }
+.decision-list article { display:flex; justify-content:space-between; gap:15px; align-items:center; padding:14px; border:1px solid var(--line); border-radius:9px; background:var(--surface); }
+.decision-list article div { display:flex; flex-direction:column; gap:6px; }
+.decision-list article div:last-child { align-items:flex-end; text-align:right; }
+@media(max-width:560px) { .decision-grid { grid-template-columns:1fr; } .decision-list article { align-items:flex-start; } }
+`;
