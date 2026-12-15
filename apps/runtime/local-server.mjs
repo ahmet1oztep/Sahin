@@ -25,7 +25,9 @@ export function localServer(db,config){
   try{
    const path=new URL(req.url,"http://localhost").pathname;
    if(req.method==="GET"&&path==="/health")return reply(res,200,{service:"sahin-local",apiVersion:1});
-   const credential=(config.credentials??[]).find(c=>equalSecret(req.headers.authorization?.replace(/^Bearer /,""),c.token));
+   const authorization=req.headers.authorization;
+   const token=typeof authorization==="string"&&authorization.startsWith("Bearer ")?authorization.slice(7):null;
+   const credential=(config.credentials??[]).find(c=>equalSecret(token,c.token));
    if(!credential)return reply(res,401,{error:"UNAUTHORIZED"});
    if(req.method!=="POST"||path!=="/api/v1/action")return reply(res,404,{error:"NOT_FOUND"});
    const input=JSON.parse(await body(req,1024*1024));

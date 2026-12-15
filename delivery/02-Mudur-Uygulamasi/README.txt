@@ -1,1 +1,3 @@
-Müdür / Filialleitung\nTR: Ayrılmış teslimat klasörü. Nihai arayüz/cihaz adaptörü/sağlayıcı henüz hazır değil. Bağlantı adresi connection.example.json içinde.\nDE: Reservierter Lieferordner; finale Oberfläche/Adapter noch nicht bereit.\n
+Müdür / Filialleitung
+TR: Ayrılmış teslimat klasörü. Nihai arayüz/cihaz adaptörü/sağlayıcı henüz hazır değil. Bağlantı adresi connection.example.json içinde.
+DE: Reservierter Lieferordner; finale Oberfläche/Adapter noch nicht bereit.

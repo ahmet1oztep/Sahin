@@ -10,6 +10,9 @@ foreach ($item in @(@{Folder='01-Market-Yerel-Sunucusu';Kind='local';Exe='SahinM
  $dest = Join-Path $out $item.Folder
  New-Item (Join-Path $dest 'runtime') -ItemType Directory -Force | Out-Null
  Copy-Item $node (Join-Path $dest 'runtime/node.exe')
+ $license = Join-Path (Split-Path -Parent $node) 'LICENSE'
+ if (!(Test-Path $license)) { throw 'Node redistribution license missing' }
+ Copy-Item $license (Join-Path $dest 'runtime/NODE-LICENSE.txt')
  Copy-Item (Join-Path $root 'packages') $dest -Recurse
  New-Item (Join-Path $dest 'apps') -ItemType Directory -Force | Out-Null
  Copy-Item (Join-Path $root 'apps/runtime') (Join-Path $dest 'apps/runtime') -Recurse
@@ -19,6 +22,24 @@ foreach ($item in @(@{Folder='01-Market-Yerel-Sunucusu';Kind='local';Exe='SahinM
  if ($LASTEXITCODE -ne 0) { throw 'Launcher compilation failed' }
  & $exe --check
  if ($LASTEXITCODE -ne 0) { throw 'Runtime smoke failed' }
+ # Exercise the compiled EXE, not just the Node --check entry.
+ $port = if ($item.Kind -eq 'local') { 8781 } else { 8782 }
+ $proc = Start-Process -FilePath $exe -WorkingDirectory $dest -PassThru -RedirectStandardOutput (Join-Path $dest 'smoke-out.txt') -RedirectStandardError (Join-Path $dest 'smoke-err.txt')
+ try {
+  $healthy = $false
+  for ($i=0; $i -lt 30; $i++) {
+   if ($proc.HasExited) { break }
+   try {
+    $response=Invoke-RestMethod -Uri "http://127.0.0.1:$port/health" -TimeoutSec 2 -ErrorAction Stop
+    if ($response.service -eq "sahin-$($item.Kind)" -and $response.apiVersion -eq 1) { $healthy=$true; break }
+   } catch { Start-Sleep -Milliseconds 300 }
+  }
+  if (!$healthy) { Get-Content (Join-Path $dest 'smoke-err.txt'); throw "EXE health smoke failed: $($item.Kind)" }
+  Write-Host "EXE_HEALTH_OK $($item.Kind)"
+ } finally {
+  if (!$proc.HasExited) { & taskkill.exe /PID $proc.Id /T /F | Out-Host; $proc.WaitForExit(10000) | Out-Null }
+ }
+ Remove-Item (Join-Path $dest 'smoke-out.txt'),(Join-Path $dest 'smoke-err.txt') -Force
  Remove-Item (Join-Path $dest 'data') -Recurse -Force
 }
 Copy-Item (Join-Path $root 'delivery/*') $out -Recurse -Force

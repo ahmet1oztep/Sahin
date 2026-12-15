@@ -1,1 +1,3 @@
-Bildirim / Benachrichtigungen\nTR: Ayrılmış teslimat klasörü. Nihai arayüz/cihaz adaptörü/sağlayıcı henüz hazır değil. Bağlantı adresi connection.example.json içinde.\nDE: Reservierter Lieferordner; finale Oberfläche/Adapter noch nicht bereit.\n
+Bildirim / Benachrichtigungen
+TR: Ayrılmış teslimat klasörü. Nihai arayüz/cihaz adaptörü/sağlayıcı henüz hazır değil. Bağlantı adresi connection.example.json içinde.
+DE: Reservierter Lieferordner; finale Oberfläche/Adapter noch nicht bereit.
