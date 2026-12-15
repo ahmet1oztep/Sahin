@@ -20,9 +20,10 @@ export function acceptStockSnapshot(db,{json,signature},{storeId,key,receivedAt}
    return {revision:s.revision,replayed:true};
   }
   if(prior&&utcMillis(s.capturedAt)<utcMillis(prior.captured_at))throw Error("SNAPSHOT_CLOCK_REGRESSION");
-  if(prior){
-   const old=JSON.parse(prior.snapshot_json);
-   if(old.feed.ready&&s.feed.ready&&old.feed.sourceId===s.feed.sourceId&&s.feed.throughSequence<old.feed.throughSequence)throw Error("SOURCE_SEQUENCE_REGRESSION");
+  if(s.feed.ready){
+   const old=db.prepare("SELECT through_seq FROM central_source_highwater WHERE store_id=? AND source_id=?").get(storeId,s.feed.sourceId);
+   if(old&&s.feed.throughSequence<old.through_seq)throw Error("SOURCE_SEQUENCE_REGRESSION");
+   db.prepare("INSERT INTO central_source_highwater VALUES(?,?,?) ON CONFLICT(store_id,source_id) DO UPDATE SET through_seq=excluded.through_seq").run(storeId,s.feed.sourceId,s.feed.throughSequence);
   }
   db.prepare("INSERT INTO central_snapshots VALUES(?,?,?,?,?,?)").run(storeId,s.revision,s.capturedAt,receivedAt,digest,json);
   return {revision:s.revision,replayed:false};

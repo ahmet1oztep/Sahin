@@ -36,6 +36,10 @@ test("automatic approval alone does not publish; confirmed price publishes and s
  assert.equal(publicOffers(central,{...r,at:"2026-12-15T10:05:00Z"}).offers.length,0);
  db.exec("UPDATE products SET price_cents=220 WHERE id='p'");
  send(db,central,r);assert.equal(publicOffers(central,r).offers.length,0);
+ db.exec("UPDATE products SET price_cents=200 WHERE id='p'");
+ send(db,central,r);assert.equal(publicOffers(central,r).offers.length,0);
+ const replacement=prepareExpiryCampaign(db,r);assert.notEqual(replacement.id,c.id);assert.equal(replacement.status,"approved");
+ confirmExpiryPrice(db,{...p,campaignId:replacement.id});send(db,central,r);assert.equal(publicOffers(central,r).offers.length,1);
  }finally{db.close();central.close();}
 });
 test("manual policy requires approval; cancellation propagates on next snapshot",()=>{

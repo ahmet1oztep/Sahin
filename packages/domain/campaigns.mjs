@@ -10,6 +10,7 @@ export function proposeCampaign({id,actor,storeId,lot,asOf,percent,basePriceCent
  requirePermission(actor,"campaign.propose",storeId);validatePolicy(policy);validateDiscount(percent);
  if(typeof id!=="string"||!id||lot?.storeId!==storeId||!eligible(lot,asOf))throw Error("LOT_INELIGIBLE");
  const discountedPriceCents=price(basePriceCents,percent),netPrice=net(discountedPriceCents,vatBasisPoints);
+ if(discountedPriceCents>=basePriceCents)throw Error("NO_EFFECTIVE_DISCOUNT");
  const costKnown=cents(netCostCents)&&netPrice!==null,belowCost=costKnown?netPrice<netCostCents:null;
  const automatic=policy.mode==="automatic"&&percent<=policy.maxAutoDiscount&&costKnown&&(!belowCost||policy.allowBelowCost);
  return {id,storeId,lotId:lot.id,percent,basePriceCents,discountedPriceCents,status:automatic?"approved":"pending",approvalMode:automatic?"policy":null,approvedBy:null,proposedBy:actor.id,proposedOn:asOf,belowCost,netCostCents:costKnown?netCostCents:null,vatBasisPoints:costKnown?vatBasisPoints:null,belowCostAcknowledged:automatic&&belowCost===true};

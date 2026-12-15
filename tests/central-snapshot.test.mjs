@@ -29,3 +29,11 @@ test("new not-ready snapshot suppresses the previous ready state",()=>{
  send(db,snapshot(2,false));assert.equal(currentStockSnapshot(db,{storeId:"s",at:later}).ready,false);
  }finally{db.close();}
 });
+
+test("source high-water survives not-ready snapshots",()=>{
+ const db=fixture();try{
+ const one=snapshot();one.feed.throughSequence=100;send(db,one);
+ const two={...snapshot(2),feed:{ready:false,reason:"offline",validUntil:null},validUntil:null,publicationReady:false};send(db,two);
+ const three=snapshot(3);three.feed.throughSequence=90;assert.throws(()=>send(db,three),/SOURCE_SEQUENCE_REGRESSION/);
+ }finally{db.close();}
+});

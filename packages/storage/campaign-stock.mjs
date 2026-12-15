@@ -1,5 +1,6 @@
 // Common campaign data and read-time publication validation.
 import { defaultCampaignPolicy,campaignPriceStillValid } from "../domain/campaigns.mjs";
+import { businessDay } from "./db-helpers.mjs";
 import { knownUnitCost } from "./receipt-costs.mjs";
 export function storeCampaignPolicy(db,storeId){
  const p=db.prepare("SELECT * FROM store_campaign_policy WHERE store_id=?").get(storeId);
@@ -16,7 +17,9 @@ export function campaignContext(db,{row,storeId,asOf}){
 export function publishedOfferForRow(db,{row,storeId,asOf,at}){
  if(!row.offerEligible)return null;
  const c=db.prepare("SELECT c.*,v.price_cents confirmed_price,v.confirmed_at FROM campaigns c JOIN campaign_price_confirmations v ON v.campaign_id=c.id WHERE c.store_id=? AND c.lot_id=? AND c.status='published'").get(storeId,row.lotId);
- if(!c||c.confirmed_price!==c.discounted_price_cents||Date.parse(c.confirmed_at)>Date.parse(at))return null;
+ if(!c||c.confirmed_price!==c.discounted_price_cents||Date.parse(c.confirmed_at)>Date.parse(at)||db.prepare("SELECT 1 FROM campaign_price_revocations WHERE campaign_id=?").get(c.id))return null;
+ const timezone=db.prepare("SELECT timezone FROM stores WHERE id=?").get(storeId).timezone;
+ if(businessDay(c.confirmed_at,timezone)!==asOf)return null;
  const campaign=campaignFromRow(c);
  try{
   const price=campaignPriceStillValid({campaign,...campaignContext(db,{row,storeId,asOf})});

@@ -1,4 +1,5 @@
 // Validate every transferred row; never trust supplied availability arithmetic.
+import { gtinKey } from "../domain/barcode.mjs";
 import { stockAvailability } from "../core/availability.mjs";
 import { discountedCents } from "../core/money.mjs";
 import { requireDay } from "../core/calendar.mjs";
@@ -23,16 +24,16 @@ export function validateSnapshot(s,{storeId,timezone,receivedAt}){
   if(s.feed.validUntil!==s.validUntil||end<=captured||end-captured>300000||!text(s.feed.sourceId,80)||!integer(s.feed.throughSequence))throw Error("INVALID_FEED");
  }else if(s.validUntil!==null||s.feed.validUntil!==null)throw Error("INVALID_FEED");
  if(s.publicationReady!==(s.feed.ready&&s.pendingPosReviews===0))throw Error("INVALID_READINESS");
- const ids=new Set(),products=new Map();
+ const ids=new Set(),products=new Map(),campaigns=new Set();
  for(const r of s.rows){
   if(!r||!text(r.lotId)||ids.has(r.lotId)||!text(r.productId)||!text(r.nameDe,300)||!text(r.nameTr,300)||!text(r.batchCode,80)||!integer(r.version)||r.version<1||!integer(r.priceCents)||typeof r.batchVerified!=="boolean"||typeof r.offerEligible!=="boolean"||!["MHD","USE","NONE","UNKNOWN"].includes(r.dateKind))throw Error("INVALID_ROW");
   ids.add(r.lotId);
-  if((r.gtin!==null&&!text(r.gtin,64))||(r.internalCode!==null&&!text(r.internalCode,64))||(r.gtin===null&&r.internalCode===null))throw Error("INVALID_PRODUCT");
+  if((r.gtin!==null&&(!text(r.gtin,64)||!gtinKey(r.gtin)))||(r.internalCode!==null&&!text(r.internalCode,64))||(r.gtin===null&&r.internalCode===null))throw Error("INVALID_PRODUCT");
   if(["MHD","USE"].includes(r.dateKind))requireDay(r.expiryDate);else if(r.expiryDate!==null)throw Error("INVALID_DATE");
   const a=stockAvailability({qty:r.physical,heldQty:r.held,dateKind:r.dateKind,expiryDate:r.expiryDate},s.businessDate);
   if(["physical","held","available","blocked","review"].some(k=>r[k]!==a[k])||!integer(r.shelfAvailable)||!integer(r.checkoutAvailable)||r.shelfAvailable>r.checkoutAvailable||r.checkoutAvailable>r.available||r.offerEligible!==(r.batchVerified&&a.daysLeft!==null&&r.checkoutAvailable>0))throw Error("INVALID_AVAILABILITY");
-  if(r.offer!=null){const o=r.offer;if(!r.offerEligible||!text(o.campaignId)||!Number.isSafeInteger(o.percent)||o.percent<1||o.percent>100||o.basePriceCents!==r.priceCents||o.priceCents!==discountedCents(r.priceCents,o.percent)||o.priceCents>=r.priceCents)throw Error("INVALID_OFFER");}
-  const p=JSON.stringify([r.gtin,r.internalCode,r.nameDe,r.nameTr,r.priceCents]);
+  if(r.offer!=null){const o=r.offer;if(campaigns.has(o.campaignId))throw Error("DUPLICATE_CAMPAIGN");campaigns.add(o.campaignId);if(!r.offerEligible||!text(o.campaignId)||!Number.isSafeInteger(o.percent)||o.percent<1||o.percent>100||o.basePriceCents!==r.priceCents||o.priceCents!==discountedCents(r.priceCents,o.percent)||o.priceCents>=r.priceCents)throw Error("INVALID_OFFER");}
+  const p=JSON.stringify([r.gtin===null?null:gtinKey(r.gtin),r.internalCode,r.nameDe,r.nameTr,r.priceCents]);
   if(products.has(r.productId)&&products.get(r.productId)!==p)throw Error("INCONSISTENT_PRODUCT");
   products.set(r.productId,p);
  }
