@@ -141,6 +141,14 @@ internal static class ServiceSetup {
             throw;
         } finally {if(handle!=IntPtr.Zero)CloseServiceHandle(handle);CloseServiceHandle(manager);}
     }
+    static string FailureCode(string target) {
+        string path=Path.Combine(target,"data","service.failure");
+        if(File.Exists(path)&&(File.GetAttributes(path)&FileAttributes.ReparsePoint)==0){
+            string code=File.ReadAllText(path).Trim();
+            if(new[]{"SERVICE_PORT_IN_USE","SERVICE_BIND_DENIED","DATABASE_MISSING","RECOVERY_PENDING","RUNTIME_LOCK_REVIEW","SERVICE_RUNTIME_FAILED"}.Contains(code))return code;
+        }
+        return "SERVICE_EXITED";
+    }
     internal static string Health(string target,string role,string origin) {
         if(String.IsNullOrWhiteSpace(origin)){
             string result=Provisioning.CheckHealthOriginRequired(target,role);
@@ -148,7 +156,7 @@ internal static class ServiceSetup {
         }
         for(int i=0;i<15;i++){
             using(var service=UpdateManager.ExistingService(target,role)){
-                if(service==null||service.Status==ServiceControllerStatus.Stopped)throw new IOException("SERVICE_EXITED");
+                if(service==null||service.Status==ServiceControllerStatus.Stopped)throw new IOException(FailureCode(target));
             }
             try{return Provisioning.CheckHealth(target,role,origin);}
             catch(System.Net.WebException ex){

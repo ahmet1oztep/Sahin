@@ -20,19 +20,36 @@ class Launcher {
  }
 }
 sealed class SahinService:ServiceBase {
- readonly string root,kind,stopFile;Process child;volatile bool stopping;
+ readonly string root,kind,stopFile,failureFile;Process child;volatile bool stopping;
  public SahinService(string root,string kind){
   this.root=root;this.kind=kind;ServiceName=kind=="local"?"SahinMarket":"SahinMerkez";
-  stopFile=Path.Combine(root,"data","service.stop");CanStop=true;CanShutdown=true;AutoLog=true;
+  stopFile=Path.Combine(root,"data","service.stop");failureFile=Path.Combine(root,"data","service.failure");CanStop=true;CanShutdown=true;AutoLog=true;
  }
  protected override void OnStart(string[] args){
   if(!File.Exists(Path.Combine(root,"data","config.json")))throw new Exception("Run first-time setup before installing the service.");
   if(File.Exists(stopFile))File.Delete(stopFile);
+  if(File.Exists(failureFile))File.Delete(failureFile);
   stopping=false;
-  var info=Launcher.Command(root,kind," --service-child");info.CreateNoWindow=true;
+  var info=Launcher.Command(root,kind," --service-child");info.CreateNoWindow=true;info.RedirectStandardError=true;
   child=new Process();child.StartInfo=info;child.EnableRaisingEvents=true;
-  child.Exited+=delegate{if(!stopping)Environment.Exit(1);};
+  child.ErrorDataReceived+=delegate(object sender,DataReceivedEventArgs e){
+   if(String.IsNullOrEmpty(e.Data))return;
+   // Persist only allowlisted diagnostic codes, never stack traces, credentials or paths.
+   string code=null;
+   if(e.Data.Contains("EADDRINUSE"))code="SERVICE_PORT_IN_USE";
+   else if(e.Data.Contains("EACCES"))code="SERVICE_BIND_DENIED";
+   else if(e.Data.Contains("DATABASE_MISSING"))code="DATABASE_MISSING";
+   else if(e.Data.Contains("RECOVERY_PENDING"))code="RECOVERY_PENDING";
+   else if(e.Data.Contains("RUNTIME_LOCK_REVIEW")||e.Data.Contains("RUNTIME_RUNNING"))code="RUNTIME_LOCK_REVIEW";
+   if(code!=null)try{File.WriteAllText(failureFile,code);}catch{}
+  };
   if(!child.Start())throw new Exception("Runtime could not start.");
+  child.BeginErrorReadLine();
+  var runningChild=child;
+  System.Threading.ThreadPool.QueueUserWorkItem(delegate{
+   try{runningChild.WaitForExit();if(!stopping){if(!File.Exists(failureFile))try{File.WriteAllText(failureFile,"SERVICE_RUNTIME_FAILED");}catch{}Environment.Exit(1);}}
+   catch(ObjectDisposedException){}
+  });
  }
  protected override void OnStop(){StopChild();}
  protected override void OnShutdown(){StopChild();}

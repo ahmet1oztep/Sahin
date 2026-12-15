@@ -31,6 +31,10 @@ internal static class ServiceSetupSelfTest {
                 bool refused=false;
                 try{ServiceSetup.Run(target,role,new[]{"C:\\not-approved"});}catch(IOException ex){refused=ex.Message=="EXTERNAL_APPROVAL_CHANGED";}
                 if(!refused)throw new IOException("APPROVAL_TEST_FAILED");
+                string lockFile=Path.Combine(target,"data","runtime.lock");File.WriteAllText(lockFile,"12345");
+                refused=false;try{ServiceSetup.Run(target,role,new string[0]);}catch(IOException ex){refused=ex.Message=="RUNTIME_LOCK_REVIEW";}
+                if(!refused||!File.Exists(lockFile))throw new IOException("LOCK_TEST_FAILED");
+                File.Delete(lockFile);
                 ServiceSetup.Run(target,role,new string[0]);
                 if(ServiceSetup.Health(target,role,"")!="HEALTH_OK")throw new IOException("SCM_HEALTH_TEST_FAILED");
                 ServiceSetup.Run(target,role,new string[0]);

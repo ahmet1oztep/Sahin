@@ -31,6 +31,13 @@ internal static class SetupMessages {
         {"SETUP_TIMEOUT",new[]{"Veri hazırlama zaman aşımına uğradı. Verileri silmeden tekrar deneyin.","Zeitüberschreitung bei der Datenvorbereitung. Ohne Datenlöschung erneut versuchen."}},
         {"INVALID_HEALTH_ORIGIN",new[]{"Geçerli yerel HTTP veya HTTPS adresi girin.","Gültige lokale HTTP- oder HTTPS-Adresse eingeben."}},
         {"UNEXPECTED_HEALTH_RESPONSE",new[]{"Bu adreste beklenen Şahin sunucusu bulunamadı.","An dieser Adresse wurde nicht der erwartete Sahin-Server gefunden."}},
+        {"SERVICE_PORT_IN_USE",new[]{"Sunucunun bağlantı noktası başka bir program tarafından kullanılıyor.","Der Server-Port wird bereits von einem anderen Programm verwendet."}},
+        {"SERVICE_BIND_DENIED",new[]{"Windows sunucu bağlantı noktasına izin vermedi.","Windows verweigert den Zugriff auf den Server-Port."}},
+        {"SERVICE_RUNTIME_FAILED",new[]{"Sunucu işlemi beklenmedik şekilde sonlandı. Kurulum verileri korunuyor.","Serverprozess unerwartet beendet. Einrichtungsdaten bleiben erhalten."}},
+        {"SERVICE_ACCESS_DENIED",new[]{"Windows erişimi reddetti. Yönetici onayını ve klasör izinlerini kontrol edin.","Windows verweigert den Zugriff. Administratorfreigabe und Ordnerrechte prüfen."}},
+        {"SERVICE_MARKED_DELETE",new[]{"Windows önceki hizmet kaydını henüz kaldırmadı. Bilgisayarı yeniden başlatıp onarımı deneyin.","Windows hat den alten Dienst noch nicht entfernt. Rechner neu starten und Reparatur versuchen."}},
+        {"SERVICE_LOGON_FAILED",new[]{"Windows hizmet hesabıyla oturum açamadı. Hesap/politika yönetici kontrolü gerektiriyor.","Windows konnte das Dienstkonto nicht anmelden. Konto/Richtlinie durch Administrator prüfen."}},
+        {"SERVICE_RESPONSE_TIMEOUT",new[]{"Windows hizmetten zamanında yanıt alamadı.","Windows hat keine rechtzeitige Dienstantwort erhalten."}},
         {"INVALID_ID",new[]{"Şube kodu ve kullanıcı kodları yalnız harf (A-Z), rakam, tire veya alt çizgi içermeli. 'demo' ayrılmıştır.","Filial- und Benutzer-ID: nur A-Z, Ziffern, Bindestrich oder Unterstrich. 'demo' ist reserviert."}},
         {"INVALID_TEXT",new[]{"Şube adını ve gerekli metin alanlarını doldurun.","Filialname und Pflichttexte ausfüllen."}},
         {"INVALID_TIMEZONE",new[]{"Geçerli saat dilimi girin (örn. Europe/Berlin).","Gültige Zeitzone eingeben (z. B. Europe/Berlin)."}},
@@ -47,6 +54,10 @@ internal static class SetupMessages {
     internal static string Explain(string code,bool german) {
         string[] pair;
         string key=code.Split(':')[0];
+        if(key.StartsWith("SERVICE_")||key=="SCM_ACCESS_FAILED") {
+            string suffix=code.Contains(":")?code.Substring(code.IndexOf(':')+1).Trim():"";
+            switch(suffix){case "5":key="SERVICE_ACCESS_DENIED";break;case "1072":key="SERVICE_MARKED_DELETE";break;case "1069":key="SERVICE_LOGON_FAILED";break;case "1053":key="SERVICE_RESPONSE_TIMEOUT";break;}
+        }
         return Messages.TryGetValue(key,out pair)?pair[german?1:0]+" ("+code+")":(german?"Vorgang nicht abgeschlossen. Technischer Hinweis: ":"İşlem tamamlanamadı. Teknik bilgi: ")+code;
     }
 }
