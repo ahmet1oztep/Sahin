@@ -18,15 +18,24 @@ export function normalizePosEvent(r){
   return {lineRef:l.lineRef,quantity:l.quantity,barcode:l.barcode,codeKind:l.codeKind??"gtin",batchCode:l.batchCode??null};
  });
 }
+// Build the canonical lookup once per finalized document. Keep every match so
+// duplicate canonical codes still produce a review instead of selecting a winner.
+export function indexPosProducts(products){
+ const gtin=new Map(),internal=new Map();
+ const add=(map,key,p)=>{if(key){const list=map.get(key);if(list)list.push(p);else map.set(key,[p]);}};
+ for(const p of products){add(gtin,gtinKey(p.gtin),p);add(internal,catalogCode(p.internal_code,"internal")?.key,p);}
+ return {gtin,internal};
+}
 export function resolveProduct(line,products){
  const scan=decodeScan(line.barcode);
+ const index=Array.isArray(products)?indexPosProducts(products):products;
  let matches;
  if(line.codeKind==="internal"){
   const key=catalogCode(line.barcode,"internal")?.key;
-  matches=key?products.filter(p=>catalogCode(p.internal_code,"internal")?.key===key):[];
+  matches=key?index.internal.get(key)??[]:[];
  }else{
   if(scan.kind!=="gtin"||!scan.gtin)throw new PosReview("invalid_product_code");
-  matches=products.filter(p=>gtinKey(p.gtin)===scan.gtin);
+  matches=index.gtin.get(scan.gtin)??[];
  }
  if(matches.length!==1)throw new PosReview(matches.length?"ambiguous_product":"unknown_product");
  if(line.codeKind==="gtin"&&scan.batch&&line.batchCode&&scan.batch!==line.batchCode)throw new PosReview("batch_mismatch");

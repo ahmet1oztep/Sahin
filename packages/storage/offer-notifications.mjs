@@ -15,9 +15,10 @@ export function queueOfferNotifications(db,{storeId,at}){
     db.prepare("UPDATE offer_notifications SET state='cancelled' WHERE id=?").run(n.id);
   }
   let added=0;
+  const insert=db.prepare("INSERT INTO offer_notifications(id,subscription_id,consent_revision,campaign_id,price_cents,created_at,state,next_at) VALUES(?,?,?,?,?,?,'pending',?) ON CONFLICT DO UPDATE SET state='pending',next_at=excluded.next_at WHERE offer_notifications.state='cancelled' AND offer_notifications.attempts=0 AND offer_notifications.claim_token IS NULL");
   for(const sub of subs)for(const o of offers){
    const id=createHash("sha256").update(JSON.stringify([sub.id,sub.consent_revision,o.id,o.priceCents])).digest("hex");
-   const r=db.prepare("INSERT INTO offer_notifications(id,subscription_id,consent_revision,campaign_id,price_cents,created_at,state,next_at) VALUES(?,?,?,?,?,?,'pending',?) ON CONFLICT DO UPDATE SET state='pending',next_at=excluded.next_at WHERE offer_notifications.state='cancelled' AND offer_notifications.attempts=0 AND offer_notifications.claim_token IS NULL").run(id,sub.id,sub.consent_revision,o.id,o.priceCents,at,at);
+   const r=insert.run(id,sub.id,sub.consent_revision,o.id,o.priceCents,at,at);
    added+=r.changes;
   }
   return {added};

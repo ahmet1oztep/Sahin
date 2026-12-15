@@ -33,3 +33,6 @@ CREATE VIEW pos_current_results AS
  UNION ALL
  SELECT a.event_id,a.status,a.reason_code,a.at_utc,a.revision FROM pos_review_attempts a
  WHERE a.revision=(SELECT MAX(x.revision) FROM pos_review_attempts x WHERE x.event_id=a.event_id);
+
+CREATE INDEX pos_allocations_event_line ON pos_allocations(event_id,line_ref);
+CREATE INDEX pos_returns_allocation_qty ON pos_returns(allocation_id,qty);

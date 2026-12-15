@@ -1,12 +1,12 @@
 // Atomic POS movement application, shared by ingestion and manager retry.
 import { randomUUID } from "node:crypto";
 import { businessDay } from "./db-helpers.mjs";
-import { resolveProduct,allocateSale,PosReview } from "../domain/pos.mjs";
+import { indexPosProducts,resolveProduct,allocateSale,PosReview } from "../domain/pos.mjs";
 import { requireNoCountOverlap } from "./pos-count-guard.mjs";
 import { markBatchUncertain } from "./pos-integrity.mjs";
 import { adjustLocation,unallocated } from "./locations.mjs";
 function sale(db,ctx,lines){
- const products=db.prepare("SELECT id,gtin,internal_code FROM products").all();
+ const products=indexPosProducts(db.prepare("SELECT id,gtin,internal_code FROM products").all());
  for(const line of lines){
   const {product,batchCode,dateRaw,dateKind}=resolveProduct(line,products);
   const lots=db.prepare("SELECT * FROM stock_lot_snapshot WHERE store_id=? AND product_id=? AND qty>0").all(ctx.storeId,product.id).map(l=>({...l,unallocated:unallocated(db,l),shelves:db.prepare("SELECT a.location_code,a.qty FROM lot_locations a JOIN store_locations s ON s.store_id=? AND s.code=a.location_code WHERE a.lot_id=? AND s.kind='shelf' AND s.active=1 AND a.qty>0 ORDER BY a.location_code").all(ctx.storeId,l.id)}));

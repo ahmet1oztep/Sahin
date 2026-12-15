@@ -13,3 +13,6 @@ CREATE TRIGGER held_location_insert BEFORE INSERT ON lot_locations WHEN NEW.qty+
 CREATE TRIGGER held_location_update BEFORE UPDATE ON lot_locations WHEN NEW.qty+COALESCE((SELECT qty FROM lot_held WHERE lot_id=NEW.lot_id),0)+COALESCE((SELECT SUM(qty) FROM lot_locations WHERE lot_id=NEW.lot_id AND location_code!=OLD.location_code),0)>(SELECT qty FROM lots WHERE id=NEW.lot_id) BEGIN SELECT RAISE(ABORT,'held stock cannot be allocated'); END;
 CREATE VIEW stock_lot_snapshot AS SELECT l.*,COALESCE(h.qty,0) AS held_qty FROM lots l LEFT JOIN lot_held h ON h.lot_id=l.id;
 CREATE TABLE hold_commands(id TEXT PRIMARY KEY,request_hash TEXT NOT NULL,lot_id TEXT NOT NULL REFERENCES lots(id),result_json TEXT NOT NULL CHECK(json_valid(result_json)));
+
+CREATE INDEX stock_holds_lot ON stock_holds(lot_id);
+CREATE INDEX stock_hold_releases_hold_qty ON stock_hold_releases(hold_id,qty);

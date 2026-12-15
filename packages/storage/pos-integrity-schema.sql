@@ -45,3 +45,5 @@ CREATE VIEW pos_current_results AS
  UNION ALL
  SELECT s.event_id,'reconciled',NULL,s.at_utc,s.revision FROM pos_count_settlements s;
 CREATE TRIGGER pos_attempt_after_settlement BEFORE INSERT ON pos_review_attempts WHEN EXISTS(SELECT 1 FROM pos_count_settlements WHERE event_id=NEW.event_id) BEGIN SELECT RAISE(ABORT,'already reconciled'); END;
+
+CREATE INDEX pos_rejections_store_source ON pos_rejections(store_id,source_id,sequence);

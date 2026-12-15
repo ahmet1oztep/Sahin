@@ -56,6 +56,7 @@ test("5000 products, 1000 other-store lots, 250-line POS and 20000 notification 
   assert.equal(central.prepare("SELECT COUNT(*) n FROM offer_notifications WHERE state='sent'").get().n,20);
   assert.equal(central.prepare("SELECT COUNT(*) n FROM offer_notifications").get().n,20000);
   assert.equal(db.prepare("SELECT COUNT(*) n FROM lots l WHERE l.qty!=(SELECT SUM(delta) FROM stock_events WHERE lot_id=l.id)").get().n,0);
-  t.diagnostic("METRIC ledger_query_plan="+db.prepare("EXPLAIN QUERY PLAN SELECT SUM(delta) FROM stock_events WHERE lot_id=?").all("l0").map(r=>r.detail).join(";"));
+  const plan=db.prepare("EXPLAIN QUERY PLAN SELECT SUM(delta) FROM stock_events WHERE lot_id=?").all("l0").map(r=>r.detail).join(";");
+  t.diagnostic("METRIC ledger_query_plan="+plan);assert.match(plan,/SEARCH stock_events USING COVERING INDEX stock_events_lot_delta/);
  }finally{central.close();db.close();}
 });
