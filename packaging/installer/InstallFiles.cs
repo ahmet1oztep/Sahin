@@ -18,8 +18,12 @@ internal static class InstallFiles {
     }
     internal static string Destination(string role) {
         Source(role);
-        return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
-            role == "local" ? "SahinMarket" : role == "central" ? "SahinMerkez" : "SahinDesktop");
+        string programFiles=Path.GetDirectoryName(InstallPaths.ProgramRoot);
+        string legacy=Path.Combine(programFiles,role=="local"?"SahinMarket":role=="central"?"SahinMerkez":"SahinDesktop");
+        if(File.Exists(Path.Combine(legacy,".sahin-install-role"))||File.Exists(Path.Combine(legacy,"data","config.json")))return legacy;
+        // A legacy local server replaces its entire code directory during updates.
+        if(File.Exists(Path.Combine(InstallPaths.ProgramRoot,".sahin-install-role"))||File.Exists(Path.Combine(InstallPaths.ProgramRoot,"data","config.json")))return legacy;
+        return InstallPaths.Canonical(role);
     }
     internal static void ValidateTree(string folder) {
         if ((File.GetAttributes(folder) & FileAttributes.ReparsePoint) != 0)
@@ -38,7 +42,7 @@ internal static class InstallFiles {
     }
     // Restrict server staging before any key or database is created. The service
     // installer grants its virtual account access later; regular users never see keys.
-    private static void ProtectServer(string folder) {
+    private static DirectorySecurity ServerSecurity() {
         var acl = new DirectorySecurity();
         acl.SetAccessRuleProtection(true,false);
         var admins = new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid,null);
@@ -48,7 +52,19 @@ internal static class InstallFiles {
             acl.AddAccessRule(new FileSystemAccessRule(sid,FileSystemRights.FullControl,
                 InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit,
                 PropagationFlags.None,AccessControlType.Allow));
-        Directory.SetAccessControl(folder,acl);
+        return acl;
+    }
+    private static void ProtectServer(string folder) { Directory.SetAccessControl(folder,ServerSecurity()); }
+    internal static void EnsureDataParent(string target) {
+        if(!InstallPaths.UsesExternalData(target))return;
+        string root=InstallPaths.DataRoot,marker=Path.Combine(root,".sahin-data-root");
+        if(!Directory.Exists(root)) {
+            Directory.CreateDirectory(root,ServerSecurity());
+            using(var file=new FileStream(marker,FileMode.CreateNew,FileAccess.Write,FileShare.None)){}
+        }
+        if((File.GetAttributes(root)&FileAttributes.ReparsePoint)!=0||!File.Exists(marker)||(File.GetAttributes(marker)&FileAttributes.ReparsePoint)!=0)
+            throw new IOException("INSTALL_NOT_MANAGED");
+        if(Directory.Exists(InstallPaths.Data(target)))ValidateTree(InstallPaths.Data(target));
     }
     // Copy only inherited ACLs from the root for new code; never touch live data ACLs.
     internal static void InheritCodeAcl(string root) {
@@ -67,6 +83,7 @@ internal static class InstallFiles {
     // A power loss during a code swap must never be mistaken for a new store.
     internal static bool Interrupted(string target) {
         string parent=Path.GetDirectoryName(target),name=Path.GetFileName(target);
+        if(!Directory.Exists(parent))return false;
         foreach(string sibling in Directory.GetDirectories(parent,name+".*")) {
             string suffix=Path.GetFileName(sibling).Substring(name.Length);
             if(suffix!=".previous"&&!suffix.StartsWith(".next-")&&!suffix.StartsWith(".saved-"))continue;
@@ -91,7 +108,9 @@ internal static class InstallFiles {
         if (Directory.Exists(Path.Combine(source, "data"))) throw new IOException("SOURCE_CONTAINS_DATA");
         ValidateTree(source);
         string parent = Path.GetDirectoryName(target);
-        if ((File.GetAttributes(parent) & FileAttributes.ReparsePoint) != 0) throw new IOException("REPARSE_POINT");
+        if(!Directory.Exists(parent))Directory.CreateDirectory(parent);
+        for(string part=parent;part!=null;part=Path.GetDirectoryName(part))
+            if((File.GetAttributes(part)&FileAttributes.ReparsePoint)!=0)throw new IOException("REPARSE_POINT");
         string staging = Path.Combine(parent, ".sahin-install-" + Guid.NewGuid().ToString("N"));
         try {
             Directory.CreateDirectory(staging);

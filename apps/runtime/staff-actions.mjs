@@ -10,6 +10,7 @@ import { previewReceiptImport,importReceiptCsv } from "../../packages/storage/re
 import { postReceiptLine,approveReceiptLine } from "../../packages/storage/receipt-service.mjs";
 import { closeReceipt,rejectReceiptLine } from "../../packages/storage/receipt-drafts.mjs";
 import { latestObservation } from "../../packages/storage/receipt-observations.mjs";
+import { catalogColumns,previewCatalogImport,applyCatalogImport } from "./catalog-import.mjs";
 import { addMasterData,columns } from "./setup.mjs";
 function number(f,k){const x=f.get(k);if(!/^\d+$/.test(x??"")||!Number.isSafeInteger(Number(x)))throw Error("INVALID_INPUT");return Number(x);}
 export function runAction(db,ctx,f){
@@ -21,6 +22,13 @@ export function runAction(db,ctx,f){
  case "pos.retry":{requirePermission(actor,"sale.reconcile",storeId);if(f.get("confirmed")!=="yes")throw Error("CONFIRMATION_REQUIRED");const eventId=f.get("eventId");if(!db.prepare("SELECT id FROM pos_events WHERE id=? AND store_id=?").get(eventId,storeId))throw Error("FORBIDDEN");return retryPosReview(db,{...data,id:f.get("id"),eventId,expectedRevision:number(f,"expectedRevision")});}
  case "hold.release":case "hold.dispose":case "hold.return":{const kind=action==="hold.release"?"release":action==="hold.dispose"?"dispose":"supplier_return";requirePermission(actor,kind==="release"?"stock.release":kind==="dispose"?"stock.dispose":"stock.supplier_return",storeId);if(f.get("confirmed")!=="yes")throw Error("CONFIRMATION_REQUIRED");return holdOperation(db,{...lot(),id:f.get("id"),expectedVersion:number(f,"expectedVersion"),quantity:number(f,"quantity"),holdId:f.get("holdId"),kind,reasonCode:kind==="release"?"verified_safe":f.get("reasonCode"),receiptLineId:kind==="supplier_return"?f.get("receiptLineId"):null});}
  case "batch.verify":requirePermission(actor,"stock.adjust",storeId);return verifyBatch(db,{...lot(),id:f.get("id"),expectedVersion:number(f,"expectedVersion"),physical:number(f,"physical"),batchCode:f.get("batchCode"),expiryDate:f.get("expiryDate")||null});
+ case "catalog.preview":case "catalog.apply":{
+  if(ctx.recoveryPending)throw Error("FORBIDDEN");
+  const raw=f.get("catalog")??"",mapping=Object.fromEntries(Object.keys(catalogColumns).filter(k=>f.has(k)).map(k=>[k,f.get(k)]));
+  if(action==="catalog.preview")return {status:"catalog_preview",catalogPreview:previewCatalogImport(db,ctx,raw,mapping),catalogInput:raw};
+  if(f.get("confirmed")!=="yes")throw Error("CONFIRMATION_REQUIRED");
+  return applyCatalogImport(db,ctx,raw,mapping,f.get("token"));
+ }
  case "master.add":{const kind=f.get("kind");if(!["products","suppliers","locations"].includes(kind))throw Error("INVALID_MASTER_KIND");const row=Object.fromEntries(columns[kind].map(k=>[k,f.get(k==="kind"?"kindLocation":k)??""]));return addMasterData(db,{...data,kind,row});}
  case "campaign.prepare":requirePermission(actor,"campaign.propose",storeId);return prepareExpiryCampaign(db,lot());
  case "campaign.approve":requirePermission(actor,"campaign.approve",storeId);return approveExpiryCampaign(db,{...data,campaignId:f.get("campaignId"),acknowledgeBelowCost:f.get("acknowledgeBelowCost")==="yes"});

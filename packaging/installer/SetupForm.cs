@@ -87,7 +87,7 @@ internal sealed class SetupForm : Form {
         service.Text=T("Sunucuyu başlat / onar","Server starten / reparieren");
         health.Text=T("Bağlantıyı denetle","Verbindung prüfen");
         string target=InstallFiles.Destination(Role);
-        bool configured=Role!="client"&&InstallFiles.OwnedInstall(target,Role)&&File.Exists(Path.Combine(target,"data","config.json"));
+        bool configured=Role!="client"&&InstallFiles.OwnedInstall(target,Role)&&File.Exists(Path.Combine(InstallPaths.Data(target),"config.json"));
         service.Enabled=configured; health.Enabled=configured||Role=="client";
         install.Visible=!configured&&!InstallFiles.OwnedInstall(target,"client");
         service.Visible=configured; health.Visible=configured||Role=="client";
@@ -137,6 +137,8 @@ internal sealed class SetupForm : Form {
             values["ownerPin"].UseSystemPasswordChar=true;values["ownerPin"].MaxLength=6;
             var generate=new Button{AutoSize=true,Text=T("PIN üret","PIN erzeugen")};generate.Click+=delegate{values["ownerPin"].Text=PersonnelFields.NewPin();};fields.Controls.Add(generate);
             personnel=new PersonnelFields(language.SelectedIndex==1);fields.Controls.Add(personnel);
+            nativeRegister=new CheckBox{AutoSize=true,Text=T("Yerleşik Şahin kasasını kullan (harici POS bağlantısı kapalı)","Integrierte Sahin-Kasse verwenden (externer POS deaktiviert)")};
+            fields.Controls.Add(nativeRegister);
             Field("posId",T("POS makine kullanıcısı","POS-Konto"),"pos-terminal");
             Field("sourceId",T("POS kaynak kodu","POS-Quelle"),"pos-source");
             Field("staff",T("Personel TSV","Personal TSV"),"",true);
@@ -150,6 +152,7 @@ internal sealed class SetupForm : Form {
     }
     string V(string key) { return values[key].Text.Trim(); }
     PersonnelFields personnel;
+    CheckBox nativeRegister;
     Dictionary<string,object> Plan() {
         var p=new Dictionary<string,object>();
         foreach(string key in new[]{"host","port","tlsKey","tlsCert"}) p[key]=V(key);
@@ -164,7 +167,7 @@ internal sealed class SetupForm : Form {
             foreach(string key in new[]{"staff","suppliers","locations","products"}) master[key]=V(key);
             p["masterFiles"]=master;
             if(!PersonnelFields.ValidPin(V("ownerPin"))||V("ownerName").Length==0)throw new ArgumentException("PASSWORD_INVALID");
-            p["ownerName"]=V("ownerName");p["ownerPin"]=V("ownerPin");p["personnel"]=personnel.ReadPlan();
+            p["ownerName"]=V("ownerName");p["ownerPin"]=V("ownerPin");p["personnel"]=personnel.ReadPlan();p["register"]=nativeRegister.Checked;
         }
         return p;
     }
@@ -241,7 +244,7 @@ internal sealed class SetupForm : Form {
     async Task InstallAsync() {
         string component=Role, destination=InstallFiles.Destination(component);
         if(InstallFiles.Interrupted(destination)){status.Text="INTERRUPTED_UPDATE_REVIEW";return;}
-        bool resume=component!="client"&&InstallFiles.OwnedInstall(destination,component)&&!Directory.Exists(Path.Combine(destination,"data"));
+        bool resume=component!="client"&&InstallFiles.OwnedInstall(destination,component)&&!Directory.Exists(InstallPaths.Data(destination));
         if((Directory.Exists(destination)||File.Exists(destination))&&!resume) {
             status.Text=T("Mevcut kurulum korunuyor. Üzerine yazılmadı.","Vorhandene Installation bleibt unverändert."); return;
         }

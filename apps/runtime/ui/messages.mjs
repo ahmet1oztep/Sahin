@@ -1,5 +1,10 @@
 // Keep machine error codes stable; show operators a human-readable next action.
 const copy={
+ ONLINE_ADDRESS_INVALID:["Müşteri sitesi HTTPS adresini ve /api/v1/stock ile biten API adresini kontrol edin.","Prüfen Sie die HTTPS-Adresse des Schaufensters und den API-Pfad /api/v1/stock."],
+ ONLINE_KEY_INVALID:["Merkezde bu şube için üretilen 64 karakterli stok anahtarını girin.","Geben Sie den 64-stelligen Bestandsschlüssel dieser Filiale ein."],
+ ONLINE_CONNECTION_FAILED:["Merkez yanıt vermedi. Adresi, TLS sertifikasını ve şube kodunu kontrol edin.","Zentrale antwortet nicht. Adresse, TLS-Zertifikat und Filial-ID prüfen."],
+ CATALOG_FORMAT:["Başlıkları ve ilk 250 satırı içeren geçerli bir tablo seçin.","Wählen Sie eine gültige Tabelle mit Kopfzeile und bis zu 250 Datenzeilen."],
+ CATALOG_CHANGED:["Veriler değişti veya hatalı. Önizlemeyi yeniden oluşturun.","Daten geändert oder ungültig. Vorschau neu erstellen."],
  REGISTER_STOCK_UNAVAILABLE:["Satış kaydedilmedi. Satılabilir stok veya açık sayımı kontrol edin.","Verkauf nicht gebucht. Verkaufbaren Bestand oder offene Inventur prüfen."],
  REGISTER_PRICE_CHANGED:["Fiyat değişti. Sepeti yenileyin ve ödeme tutarını yeniden kontrol edin.","Preis geändert. Warenkorb neu erfassen und Betrag erneut prüfen."],
  REGISTER_PAYMENT_INVALID:["Ödeme türünü ve tutarını kontrol edin.","Zahlungsart und Betrag prüfen."],

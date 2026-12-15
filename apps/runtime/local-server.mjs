@@ -64,20 +64,21 @@ export function localServer(db,config,dir){
  return server;
 }
 export function startTransferLoop(db,config){
- if(!config.transfer?.endpoint)return ()=>{};
- const c=config.transfer,key=c.keyFile?readFileSync(c.keyFile,"utf8").trim():process.env[c.keyEnv??"SAHIN_STOCK_KEY"];
- if(!key||Buffer.byteLength(key)<32)throw Error("SIGNING_KEY_REQUIRED");
- const send=createStockHttpSender(c.endpoint);let busy=false,stopped=false;
+ let busy=false,stopped=false;
  const tick=async()=>{
-  if(busy||stopped)return;
+  const c=config.transfer;
+  if(busy||stopped||!c?.endpoint)return;
   busy=true;
   try{
+   const key=c.keyFile?readFileSync(c.keyFile,"utf8").trim():process.env[c.keyEnv??"SAHIN_STOCK_KEY"];
+   if(!key||Buffer.byteLength(key)<32)throw Error("SIGNING_KEY_REQUIRED");
+   const send=createStockHttpSender(c.endpoint);
    const r={actorId:c.actorId,storeId:config.storeId,at:new Date().toISOString()};
    queueStockTransfer(db,r,{revisionFloor:config.exportRevisionFloor??0});
    if(config.spreadsheetDir){try{captureDailyWorkbook(db,r.storeId,config.spreadsheetDir);}catch{console.error("LOCAL_WORKBOOK_ARCHIVE_FAILED");}}
    // The latest live snapshot must not wait for a historical spreadsheet.
    await deliverLatestStock(db,r,{key,send});
-   if(config.spreadsheetDir&&!stopped){try{await deliverDailyWorkbook(db,{storeId:r.storeId,endpoint:c.endpoint,key,dir:config.spreadsheetDir});}catch{console.error("DAILY_WORKBOOK_TRANSFER_FAILED");}}
+   if(config.spreadsheetDir&&!stopped&&config.transfer===c){try{await deliverDailyWorkbook(db,{storeId:r.storeId,endpoint:c.endpoint,key,dir:config.spreadsheetDir});}catch{console.error("DAILY_WORKBOOK_TRANSFER_FAILED");}}
   }catch(error){console.error("STOCK_TRANSFER_FAILED",error.code??error.message?.match(/^[A-Z0-9_]+$/)?.[0]??"INTERNAL");}
   finally{busy=false;}
  };

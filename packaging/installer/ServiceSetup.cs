@@ -66,7 +66,7 @@ internal static class ServiceSetup {
         }
     }
     static void ValidateConfig(string target,string role) {
-        string data=Path.Combine(target,"data"),cfg=Path.Combine(data,"config.json");
+        string data=InstallPaths.Data(target),cfg=Path.Combine(data,"config.json");
         if(!File.Exists(cfg))throw new IOException("SETUP_REQUIRED");
         if(!File.Exists(Path.Combine(data,role+".sqlite")))throw new IOException("DATABASE_MISSING");
         var c=new JavaScriptSerializer().Deserialize<Dictionary<string,object>>(File.ReadAllText(cfg));
@@ -91,7 +91,7 @@ internal static class ServiceSetup {
                 if(existing.Status!=ServiceControllerStatus.Stopped)throw new IOException("SERVICE_BUSY");
             }
         }
-        if(File.Exists(Path.Combine(target,"data","runtime.lock")))throw new IOException("RUNTIME_LOCK_REVIEW");
+        if(File.Exists(Path.Combine(InstallPaths.Data(target),"runtime.lock")))throw new IOException("RUNTIME_LOCK_REVIEW");
         IntPtr manager=OpenSCManager(null,null,3),handle=IntPtr.Zero;
         if(manager==IntPtr.Zero)throw Native("SCM_ACCESS_FAILED");
         bool created=false;
@@ -111,6 +111,10 @@ internal static class ServiceSetup {
             var sid=(SecurityIdentifier)new NTAccount(Account(name)).Translate(typeof(SecurityIdentifier));
             try {
                 ProtectRuntime(target,sid);
+                if(InstallPaths.UsesExternalData(target)){
+                    string data=InstallPaths.Data(target);
+                    NoReparse(data);InstallFiles.ValidateTree(data);ProtectTree(data,sid,true);
+                }
                 foreach(string path in approved){
                     var acl=File.GetAccessControl(path);previous.Add(path,File.GetAccessControl(path));
                     acl.AddAccessRule(new FileSystemAccessRule(sid,FileSystemRights.Read,AccessControlType.Allow));
@@ -142,7 +146,7 @@ internal static class ServiceSetup {
         } finally {if(handle!=IntPtr.Zero)CloseServiceHandle(handle);CloseServiceHandle(manager);}
     }
     static string FailureCode(string target) {
-        string path=Path.Combine(target,"data","service.failure");
+        string path=Path.Combine(InstallPaths.Data(target),"service.failure");
         if(File.Exists(path)&&(File.GetAttributes(path)&FileAttributes.ReparsePoint)==0){
             string code=File.ReadAllText(path).Trim();
             if(new[]{"SERVICE_PORT_IN_USE","SERVICE_BIND_DENIED","DATABASE_MISSING","RECOVERY_PENDING","RUNTIME_LOCK_REVIEW","SERVICE_RUNTIME_FAILED"}.Contains(code))return code;

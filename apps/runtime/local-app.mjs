@@ -1,7 +1,10 @@
 // Staff HTTP entry point: authenticate, validate request, dispatch and render.
+import { onlineSettings, configureOnline, checkOnline } from "./online.mjs";
 import { registerLookup, finishRegisterSale, returnRegisterLine } from "./register.mjs";
 import { body, reply } from './http.mjs';
 import { actorFromDb } from '../../packages/storage/db-helpers.mjs';
+import { workbook } from "../../packages/integration/stock-xlsx.mjs";
+import { catalogColumns } from "./catalog-import.mjs";
 import { requirePermission } from '../../packages/domain/permissions.mjs';
 import { requestOrigin,staffCredential } from './staff-auth.mjs';
 import { runAction } from './staff-actions.mjs';
@@ -22,6 +25,7 @@ export async function localApp(req,res,db,config,u,dir){
  const ctx={actor,storeId,personnelEnabled:!!dir,recoveryPending:config.recoveryPending===true,at:new Date().toISOString(),lang:u.searchParams.get("lang")==="de"?"de":"tr",screen:u.searchParams.get("screen"),design:u.searchParams.get("design"),theme:u.searchParams.get("theme"),page:Number(u.searchParams.get("page")??1),lot:(u.searchParams.get("lot")??"").slice(0,128),q:(u.searchParams.get("q")??"").slice(0,256)};
  if(dir&&mayManage(actor,storeId))ctx.personnel=listPersonnel(db,config,ctx);
  ctx.registerEnabled=config.register===true;
+ if(dir)ctx.online=onlineSettings(config);
  ctx.staffDisplay=Object.fromEntries((config.credentials??[]).map(c=>[c.actorId,c.displayName??c.actorId]));
  const activation=!!credential.activationUntil||!!dir&&credential.password?.kind!=="pin";
  if(req.method==="POST"){
@@ -38,11 +42,20 @@ export async function localApp(req,res,db,config,u,dir){
    if(action==="password.change"){changeOwnPassword(db,dir,config,ctx,form.get("password"),form.get("confirm"));return htmlReply(res,200,passwordScreen(ctx,true),staffCsp);}
    if(activation)throw Error("PASSWORD_CHANGE_REQUIRED");
    if(action==="personnel.manage"){ctx.result=managePersonnel(db,dir,config,ctx,{action:form.get("operation"),actorId:form.get("actorId"),name:form.get("name"),role:form.get("role"),pin:form.get("pin")});ctx.personnel=listPersonnel(db,config,ctx);}
+   else if(action==="online.save"||action==="online.disable"){ctx.result=configureOnline(dir,config,ctx,form);ctx.online=onlineSettings(config);}
+   else if(action==="online.test"){if(!dir)throw Error("FORBIDDEN");ctx.result=await checkOnline(config,ctx);}
    else if(action==="register.sale")ctx.result=finishRegisterSale(db,ctx,form);
    else if(action==="register.return")ctx.result=returnRegisterLine(db,ctx,form);
    else ctx.result=runAction(db,ctx,form);
   }catch(e){const code=String(e?.message??"");ctx.error=/^[A-Z0-9_]{1,80}$/.test(code)?code:"REQUEST_FAILED";return htmlReply(res,ctx.error==="FORBIDDEN"?403:400,activation?passwordScreen(ctx,false,ctx.error):renderApp(db,ctx),staffCsp);}
  }else if(req.method!=="GET")return htmlReply(res,405,"Method not allowed",{Allow:"GET, POST"});
+ if(req.method==="GET"&&u.searchParams.has("catalogTemplate")){
+  if(activation)throw Error("FORBIDDEN");
+  requirePermission(actor,"settings.manage",storeId);
+  const template=workbook([Object.values(catalogColumns),["sample-milk","2000000000015","Milch / Süt","1,29","0,80","7","Molkerei / Süt ürünleri","","","NONE","",""]]);
+  res.writeHead(200,{"Content-Type":"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet","Content-Disposition":'attachment; filename="Sahin-Urun-Aktarim.xlsx"',"Content-Length":template.length,"Cache-Control":"no-store","X-Content-Type-Options":"nosniff"});
+  return res.end(template);
+ }
  if(req.method==="GET"&&u.searchParams.has("registerLookup")){
   if(activation)throw Error("FORBIDDEN");
   return reply(res,200,registerLookup(db,ctx,u.searchParams.get("registerLookup")));

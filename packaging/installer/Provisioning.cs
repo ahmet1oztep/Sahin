@@ -17,8 +17,9 @@ internal static class Provisioning {
     }
     internal static void Create(string target, string role, Dictionary<string,object> plan, string codeRoot=null,string bridge="setup-bridge.mjs") {
         codeRoot=codeRoot??target;
+        InstallFiles.EnsureDataParent(target);
         var info = new ProcessStartInfo(Path.Combine(codeRoot,"runtime","node.exe"),
-            Quote(Path.Combine(codeRoot,"apps","runtime",bridge)) + " " + role + " " + Quote(Path.Combine(target,"data")));
+            Quote(Path.Combine(codeRoot,"apps","runtime",bridge)) + " " + role + " " + Quote(InstallPaths.Data(target)));
         info.UseShellExecute = false; info.CreateNoWindow = true; info.WorkingDirectory = target;
         info.RedirectStandardInput = true; info.RedirectStandardOutput = true; info.RedirectStandardError = true;
         info.StandardOutputEncoding = Encoding.UTF8; info.StandardErrorEncoding = Encoding.UTF8;
@@ -44,7 +45,7 @@ internal static class Provisioning {
     }
     private static Dictionary<string,object> Config(string target) {
         return new JavaScriptSerializer().Deserialize<Dictionary<string,object>>(
-            File.ReadAllText(Path.Combine(target,"data","config.json")));
+            File.ReadAllText(Path.Combine(InstallPaths.Data(target),"config.json")));
     }
     private static string Get(Dictionary<string,object> c,string key) {
         object value; return c.TryGetValue(key,out value)?Convert.ToString(value):"";
@@ -58,7 +59,7 @@ internal static class Provisioning {
             var map=c.TryGetValue(section,out value)?value as Dictionary<string,object>:null;
             if(map!=null)foreach(string name in new[]{"apiKeyFile","consentKeyFile","keyFile"}) paths.Add(Get(map,name));
         }
-        string data=Path.Combine(target,"data")+"\\";
+        string data=InstallPaths.Data(target)+"\\";
         return paths.Where(x=>!String.IsNullOrWhiteSpace(x)).Select(Path.GetFullPath)
             .Where(x=>!x.StartsWith(data,StringComparison.OrdinalIgnoreCase))
             .Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(x=>x,StringComparer.OrdinalIgnoreCase).ToArray();

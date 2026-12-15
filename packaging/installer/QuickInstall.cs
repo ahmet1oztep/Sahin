@@ -20,7 +20,7 @@ internal static class QuickInstall {
     internal static bool ProfessionalExists(){
         string target=InstallFiles.Destination("local");
         if(Directory.Exists(target))return true;
-        foreach(string path in Directory.GetDirectories(Path.GetDirectoryName(target),Path.GetFileName(target)))
+        if(Directory.Exists(Path.GetDirectoryName(target)))foreach(string path in Directory.GetDirectories(Path.GetDirectoryName(target),Path.GetFileName(target)))
             if(String.Equals(path,target,StringComparison.OrdinalIgnoreCase))return true;
         using(var key=Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\SahinMarket"))return key!=null;
     }

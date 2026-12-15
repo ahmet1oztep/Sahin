@@ -13,7 +13,7 @@ internal static class ServiceSetupSelfTest {
         if(Environment.GetEnvironmentVariable("GITHUB_ACTIONS")!="true")throw new IOException("CI_ONLY");
         foreach(string role in new[]{"local","central"}){
             string target=InstallFiles.Destination(role),name=UpdateManager.ServiceName(role);
-            if(Directory.Exists(target)||File.Exists(target))throw new IOException("TEST_TARGET_EXISTS");
+            if(Directory.Exists(target)||File.Exists(target)||Directory.Exists(InstallPaths.Data(target)))throw new IOException("TEST_TARGET_EXISTS");
             using(var key=Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\"+name))
                 if(key!=null)throw new IOException("TEST_SERVICE_EXISTS");
             bool installed=false;
@@ -27,11 +27,11 @@ internal static class ServiceSetupSelfTest {
                     plan["masterFiles"]=new Dictionary<string,string>{{"staff",""},{"suppliers",""},{"locations",""},{"products",""}};
                 }else plan["stores"]=new[]{new{id="pilot01",name="Test",timezone="Europe/Berlin"}};
                 Provisioning.Create(target,role,plan);
-                string marker=Path.Combine(target,"data","preserve-test.txt");File.WriteAllText(marker,"preserved");
+                string marker=Path.Combine(InstallPaths.Data(target),"preserve-test.txt");File.WriteAllText(marker,"preserved");
                 bool refused=false;
                 try{ServiceSetup.Run(target,role,new[]{"C:\\not-approved"});}catch(IOException ex){refused=ex.Message=="EXTERNAL_APPROVAL_CHANGED";}
                 if(!refused)throw new IOException("APPROVAL_TEST_FAILED");
-                string lockFile=Path.Combine(target,"data","runtime.lock");File.WriteAllText(lockFile,"12345");
+                string lockFile=Path.Combine(InstallPaths.Data(target),"runtime.lock");File.WriteAllText(lockFile,"12345");
                 refused=false;try{ServiceSetup.Run(target,role,new string[0]);}catch(IOException ex){refused=ex.Message=="RUNTIME_LOCK_REVIEW";}
                 if(!refused||!File.Exists(lockFile))throw new IOException("LOCK_TEST_FAILED");
                 File.Delete(lockFile);
@@ -60,6 +60,7 @@ internal static class ServiceSetupSelfTest {
                     IntPtr manager=OpenSCManager(null,null,1);
                     if(manager==IntPtr.Zero)throw new IOException("TEST_SCM_ACCESS_FAILED");
                     try{IntPtr svc=OpenService(manager,name,0x10000);if(svc!=IntPtr.Zero){try{if(!DeleteService(svc))throw new IOException("TEST_SERVICE_DELETE_FAILED");}finally{CloseServiceHandle(svc);}}}finally{CloseServiceHandle(manager);}
+                    if(InstallPaths.UsesExternalData(target)&&Directory.Exists(InstallPaths.Data(target))){InstallFiles.ValidateTree(InstallPaths.Data(target));Directory.Delete(InstallPaths.Data(target),true);}
                     Directory.Delete(target,true);
                     if(Directory.Exists(CodeSwap.Previous(target)))Directory.Delete(CodeSwap.Previous(target),true);
                 }

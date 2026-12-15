@@ -5,7 +5,7 @@ using System.Diagnostics;
 using System.ServiceProcess;
 class Launcher {
  internal static ProcessStartInfo Command(string root,string kind,string flags) {
-  string node=Path.Combine(root,"runtime","node.exe"),entry=Path.Combine(root,"apps","runtime","start.mjs"),data=Path.Combine(root,"data");
+  string node=Path.Combine(root,"runtime","node.exe"),entry=Path.Combine(root,"apps","runtime","start.mjs"),data=InstallPaths.Data(root);
   var s=new ProcessStartInfo(node,"\""+entry+"\" "+kind+" \""+data+"\""+flags);
   s.UseShellExecute=false;s.WorkingDirectory=root;return s;
  }
@@ -23,10 +23,10 @@ sealed class SahinService:ServiceBase {
  readonly string root,kind,stopFile,failureFile;Process child;volatile bool stopping;
  public SahinService(string root,string kind){
   this.root=root;this.kind=kind;ServiceName=kind=="local"?"SahinMarket":"SahinMerkez";
-  stopFile=Path.Combine(root,"data","service.stop");failureFile=Path.Combine(root,"data","service.failure");CanStop=true;CanShutdown=true;AutoLog=true;
+  stopFile=Path.Combine(InstallPaths.Data(root),"service.stop");failureFile=Path.Combine(InstallPaths.Data(root),"service.failure");CanStop=true;CanShutdown=true;AutoLog=true;
  }
  protected override void OnStart(string[] args){
-  if(!File.Exists(Path.Combine(root,"data","config.json")))throw new Exception("Run first-time setup before installing the service.");
+  if(!File.Exists(Path.Combine(InstallPaths.Data(root),"config.json")))throw new Exception("Run first-time setup before installing the service.");
   if(File.Exists(stopFile))File.Delete(stopFile);
   if(File.Exists(failureFile))File.Delete(failureFile);
   stopping=false;

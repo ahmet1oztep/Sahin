@@ -6,7 +6,7 @@ using System.IO;
 internal static class CodeSwap {
     internal static string Previous(string target) { return target+".previous"; }
     internal static void RequireIdle(string target) {
-        if(File.Exists(Path.Combine(target,"data","runtime.lock")))throw new IOException("RUNTIME_LOCK_REVIEW");
+        if(File.Exists(Path.Combine(InstallPaths.Data(target),"runtime.lock")))throw new IOException("RUNTIME_LOCK_REVIEW");
     }
     internal static void Swap(string target,string next,string previous,Action check) {
         if(Directory.Exists(previous)||File.Exists(previous))throw new IOException("PREVIOUS_VERSION_EXISTS");

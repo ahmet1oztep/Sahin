@@ -14,6 +14,9 @@ internal sealed class QuickForm:Form {
     readonly Label nameLabel=new Label(),actorLabel=new Label(),passwordLabel=new Label(),confirmLabel=new Label();
     readonly Button install=new Button(),professional=new Button(),training=new Button{AutoSize=true};
     readonly FlowLayoutPanel fields=new FlowLayoutPanel();
+    readonly Button back=new Button{AutoSize=true},next=new Button{AutoSize=true};
+    readonly Label progress=new Label{AutoSize=true},review=new Label{AutoSize=true,MaximumSize=new Size(465,0)};
+    int stage;
     bool busy;
     string T(string a,string b){return language.SelectedIndex==1?b:a;}
     internal bool OpenQuick {get;private set;}
@@ -34,7 +37,11 @@ internal sealed class QuickForm:Form {
         fields.Controls.Add(generate);
         password.UseSystemPasswordChar=confirm.UseSystemPasswordChar=true;
         install.AutoSize=professional.AutoSize=true;install.Height=40;
-        layout.Controls.Add(language);layout.Controls.Add(headline);layout.Controls.Add(description);layout.Controls.Add(fields);layout.Controls.Add(install);layout.Controls.Add(professional);layout.Controls.Add(training);layout.Controls.Add(status);
+        layout.Controls.Add(language);layout.Controls.Add(headline);layout.Controls.Add(description);layout.Controls.Add(progress);layout.Controls.Add(fields);layout.Controls.Add(review);
+        var navigation=new FlowLayoutPanel{AutoSize=true};
+        navigation.Controls.Add(back);navigation.Controls.Add(next);navigation.Controls.Add(install);layout.Controls.Add(navigation);
+        back.Click+=delegate{if(stage>0)stage--;Translate();};
+        next.Click+=delegate{if(ValidateStage()){stage++;status.Text="";Translate();}};layout.Controls.Add(professional);layout.Controls.Add(training);layout.Controls.Add(status);
         Controls.Add(layout);AcceptButton=install;
         language.SelectedIndexChanged+=delegate{Translate();};
         training.Click+=delegate{if(!busy){Training=true;Close();}};
@@ -52,10 +59,42 @@ internal sealed class QuickForm:Form {
         passwordLabel.Text=T("PIN (6 rakam)","PIN (6 Ziffern)");confirmLabel.Text=T("PIN tekrar","PIN wiederholen");
         generate.Text=T("PIN üret","PIN erzeugen");
         if(personnel==null){personnel=new PersonnelFields(language.SelectedIndex==1);fields.Controls.Add(personnel);}
-        fields.Visible=!existing&&!professionalExists;
+        bool wizard=!existing&&!professionalExists;
+        progress.Visible=wizard;
+        progress.Text=(stage+1)+" / 4   "+new[]{
+            T("Market ve şube","Markt und Filiale"),T("Yönetici","Leitung"),
+            T("Personel","Personal"),T("Kontrol ve başlat","Prüfen und starten")}[stage];
+        if(wizard)description.Text=new[]{
+            T("Bu bilgisayarda çalışacak marketin adını girin.","Geben Sie den Namen der Filiale auf diesem Computer ein."),
+            T("Girişte kullanacağınız adı ve altı haneli PIN’i belirleyin.","Legen Sie Ihren Anmeldenamen und die sechsstellige PIN fest."),
+            T("Giriş yetkisi verilecek personeli ekleyin. Listeyi boş bırakabilirsiniz.","Fügen Sie Personal mit Zugang hinzu. Die Liste darf leer bleiben."),
+            T("Kurulum dosyaları ve yerel bağlantı kontrol edilir. İlk girişten sonra Tanımlar ekranından stok aktarabilirsiniz.","Installationsdateien und lokale Verbindung werden geprüft. Nach der Anmeldung können Sie unter Stammdaten Bestand importieren.")}[stage];
+        fields.Visible=wizard&&stage<3;
+        nameLabel.Visible=name.Visible=stage==0;
+        actorLabel.Visible=actor.Visible=passwordLabel.Visible=password.Visible=confirmLabel.Visible=confirm.Visible=generate.Visible=stage==1;
+        personnel.Visible=stage==2;
+        review.Visible=wizard&&stage==3;
+        review.Text=T("Market","Filiale")+": "+name.Text.Trim()+Environment.NewLine+T("Yönetici","Leitung")+": "+actor.Text.Trim();
+        back.Text=T("Geri","Zurück");next.Text=T("İleri","Weiter");
+        back.Visible=wizard&&stage>0;next.Visible=wizard&&stage<3;
+        install.Visible=!wizard||stage==3;
+        AcceptButton=next.Visible?next:install;
         install.Text=professionalExists?T("Mevcut kurulumu aç","Bestehende Installation öffnen"):existing?T("Güncelle ve aç","Aktualisieren und öffnen"):T("Kur ve başlat","Installieren und starten");
         training.Text=T("Deneme marketini aç","Schulungsfiliale öffnen");
         professional.Text=T("Profesyonel sunucu / mevcut kurulumu güncelle","Professioneller Server / Installation aktualisieren");
+    }
+    bool ValidateStage(){
+        if(stage==0&&String.IsNullOrWhiteSpace(name.Text)){
+            status.Text=T("Market adını girin.","Geben Sie den Filialnamen ein.");return false;
+        }
+        if(stage==1&&(String.IsNullOrWhiteSpace(actor.Text)||actor.Text.Contains(":")||!PersonnelFields.ValidPin(password.Text)||password.Text!=confirm.Text)){
+            status.Text=T("Yönetici adını ve eşleşen altı haneli PIN’i girin.","Geben Sie Namen und übereinstimmende sechsstellige PIN ein.");return false;
+        }
+        if(stage==2){
+            try{personnel.ReadPlan();}
+            catch(ArgumentException ex){status.Text=SetupMessages.Explain(ex.Message,language.SelectedIndex==1);return false;}
+        }
+        return true;
     }
     async Task Install(){
         if(busy)return;

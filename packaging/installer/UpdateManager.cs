@@ -49,6 +49,9 @@ internal static class UpdateManager {
             return true;
         }
     }
+    private static void RequireDataLayout(string target,PayloadManifest manifest){
+        if(InstallPaths.UsesExternalData(target)&&manifest.dataLayout!=1)throw new IOException("DATA_LAYOUT_UNSUPPORTED");
+    }
     private static void Check(string code,string data,string role,int evidenceVersion=1,int passwordAuth=2) {
         if(role=="client")return;
         var info=new ProcessStartInfo(Path.Combine(code,"runtime","node.exe"),
@@ -75,20 +78,22 @@ internal static class UpdateManager {
         PayloadManifest.Read(trustedChecker,role,true);
         string incoming=target+".next-"+Guid.NewGuid().ToString("N");
         string older=target+".saved-"+Guid.NewGuid().ToString("N");
-        if(role!="client"&&!Directory.Exists(Path.Combine(target,"data")))throw new IOException("DATA_DIRECTORY_MISSING");
+        if(role!="client"&&!Directory.Exists(InstallPaths.Data(target)))throw new IOException("DATA_DIRECTORY_MISSING");
         if(rollback) {
             if(!InstallFiles.OwnedInstall(previous,role)||Directory.Exists(Path.Combine(previous,"data")))
                 throw new IOException("ROLLBACK_NOT_AVAILABLE");
             // Previous versions must carry a manifest; older unmanaged packages are refused.
             var candidate=PayloadManifest.Read(previous,role,true,true);
-            Check(trustedChecker,Path.Combine(target,"data"),role,candidate.posEvidence,candidate.passwordAuth);
-            Check(previous,Path.Combine(target,"data"),role);
-            CodeSwap.Swap(target,previous,older,delegate{Check(target,Path.Combine(target,"data"),role);});
+            RequireDataLayout(target,candidate);
+            Check(trustedChecker,InstallPaths.Data(target),role,candidate.posEvidence,candidate.passwordAuth);
+            Check(previous,InstallPaths.Data(target),role);
+            CodeSwap.Swap(target,previous,older,delegate{Check(target,InstallPaths.Data(target),role);});
             return "ROLLBACK_OK";
         }
         string source=Path.Combine(package,InstallFiles.Source(role));
         var incomingManifest=PayloadManifest.Read(source,role,true);
-        Check(trustedChecker,Path.Combine(target,"data"),role,incomingManifest.posEvidence,incomingManifest.passwordAuth);
+        RequireDataLayout(target,incomingManifest);
+        Check(trustedChecker,InstallPaths.Data(target),role,incomingManifest.posEvidence,incomingManifest.passwordAuth);
         InstallFiles.Install(source,incoming,role,userMode);
         PayloadManifest.Read(incoming,role,true,true);
         // Retain the exact effective service account ACL of the existing root.
@@ -97,13 +102,13 @@ internal static class UpdateManager {
             // Children were initially protected by staging ACL; inherit the updated root.
             InstallFiles.InheritCodeAcl(incoming);
         }
-        Check(incoming,Path.Combine(target,"data"),role);
+        Check(incoming,InstallPaths.Data(target),role);
         if(Directory.Exists(previous)) {
             if(!InstallFiles.OwnedInstall(previous,role)||Directory.Exists(Path.Combine(previous,"data")))
                 throw new IOException("PREVIOUS_VERSION_REVIEW");
             Directory.Move(previous,older);
         }
-        CodeSwap.Swap(target,incoming,previous,delegate{Check(target,Path.Combine(target,"data"),role);});
+        CodeSwap.Swap(target,incoming,previous,delegate{Check(target,InstallPaths.Data(target),role);});
         return "UPDATE_OK";
     }
 }

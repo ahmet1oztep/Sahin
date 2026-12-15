@@ -22,7 +22,7 @@ foreach ($item in @(@{Folder='01-Market-Yerel-Sunucusu';Kind='local';Exe='SahinM
  foreach ($module in @('preview-controls.mjs','designs.mjs','customer-view.mjs','customer-fixtures.mjs','customer-styles.mjs','role-surface.mjs','warehouse-model.mjs','domain.mjs')) { Copy-Item (Join-Path $root ('apps/preview/'+$module)) (Join-Path $dest 'apps/preview') }
  Set-Content (Join-Path $dest 'runtime-kind.txt') $item.Kind -Encoding ascii
  $exe=Join-Path $dest $item.Exe
- & $csc /nologo /target:exe /platform:x64 /reference:System.ServiceProcess.dll /win32icon:"$(Join-Path $root 'assets/brand/sahin.ico')" "/out:$exe" (Join-Path $root 'packaging/Launcher.cs')
+ & $csc /nologo /target:exe /platform:x64 /reference:System.ServiceProcess.dll /win32icon:"$(Join-Path $root 'assets/brand/sahin.ico')" "/out:$exe" (Join-Path $root 'packaging/Launcher.cs') (Join-Path $root 'packaging/installer/InstallPaths.cs')
  if ($LASTEXITCODE -ne 0) { throw 'Launcher compilation failed' }
  & $exe --demo --check
  if ($LASTEXITCODE -ne 0) { throw 'Runtime smoke failed' }
@@ -61,7 +61,7 @@ foreach ($component in @(@{Folder='01-Market-Yerel-Sunucusu';Role='local';Schema
   $relative=$file.FullName.Substring($folder.Length+1).Replace('\','/')
   $hashes[$relative]=(Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
  }
- @{role=$component.Role;schema=$component.Schema;posEvidence=$(if($component.Role -eq 'local'){1}else{0});passwordAuth=$(if($component.Role -eq 'local'){2}else{0});revision=$revision;files=$hashes} | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $folder 'sahin-payload.json') -Encoding UTF8
+ @{role=$component.Role;schema=$component.Schema;posEvidence=$(if($component.Role -eq 'local'){1}else{0});passwordAuth=$(if($component.Role -eq 'local'){2}else{0});dataLayout=$(if($component.Role -eq 'client'){0}else{1});revision=$revision;files=$hashes} | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $folder 'sahin-payload.json') -Encoding UTF8
 }
 # Separate visual installer; it installs the existing folder payloads, not a self-extracting EXE.
 $installer = Join-Path $out 'SahinKurulum.exe'

@@ -39,7 +39,7 @@ function validateNetwork(p,kind){
  if(kind==="local"&&!["127.0.0.1","::1"].includes(host)&&!cfg.uiOrigin)throw Error("UI_ORIGIN_REQUIRED");
  return cfg;
 }
-function insertMaster(db,storeId,data){
+export function insertMaster(db,storeId,data){
     const seen=new Set();
     for(const p of data.products??[]){
      const barcode=p.gtin?gtinKey(p.gtin):null,internal=p.internalCode?id(p.internalCode):null;

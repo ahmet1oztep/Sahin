@@ -1,3 +1,4 @@
+import { catalogFileScript } from "./catalog-file-script.mjs";
 import { registerScript } from "./register-script.mjs";
 // Browser-only preferences. Persist presentation tokens, never credentials or business records.
 // The script runs on staff pages only. Explicit URL choices always take precedence.
@@ -39,4 +40,4 @@ export const staffUiScript = String.raw`
       localStorage.setItem(key,JSON.stringify({design,theme}));
   } catch { /* Storage can be disabled; explicit links still work. */ }
 })();
-` + registerScript;
+` + registerScript + catalogFileScript;
