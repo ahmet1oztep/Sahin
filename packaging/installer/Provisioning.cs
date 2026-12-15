@@ -108,6 +108,7 @@ internal static class Provisioning {
         Type st=shortcut.GetType();
         st.InvokeMember("TargetPath",BindingFlags.SetProperty,null,shortcut,new object[]{Path.Combine(target,"Sahin.exe")});
         st.InvokeMember("WorkingDirectory",BindingFlags.SetProperty,null,shortcut,new object[]{target});
+        st.InvokeMember("IconLocation",BindingFlags.SetProperty,null,shortcut,new object[]{Path.Combine(target,"resources","app","sahin.ico")+",0"});
         st.InvokeMember("Save",BindingFlags.InvokeMethod,null,shortcut,null);
     }
 }

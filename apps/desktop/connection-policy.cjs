@@ -17,7 +17,7 @@ function allowedRequest(value, origin) {
   try {
     const url = new URL(value);
     return url.origin === origin && !url.username && !url.password &&
-      ["/app", "/preview-ui.js", "/favicon.ico"].includes(url.pathname);
+      ["/app", "/preview-ui.js", "/favicon.ico", "/assets/brand/sahin-original.webp"].includes(url.pathname);
   } catch { return false; }
 }
 

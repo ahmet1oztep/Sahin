@@ -7,7 +7,7 @@ import { runAction } from './staff-actions.mjs';
 import { renderApp } from './ui/staff-view.mjs';
 import { htmlReply } from './ui/shell.mjs';
 export { htmlReply,esc,shell } from './ui/shell.mjs'; // compatibility for existing central callers
-const staffCsp={"Content-Security-Policy":"default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"};
+const staffCsp={"Content-Security-Policy":"default-src 'none'; script-src 'self'; img-src 'self'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"};
 export async function localApp(req,res,db,config,u){
  const origin=requestOrigin(req,config);
  if(!origin)return htmlReply(res,403,"Forbidden");

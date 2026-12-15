@@ -28,6 +28,7 @@ try {
  $app = Join-Path $Destination 'resources/app'
  New-Item $app -ItemType Directory -Force | Out-Null
  Copy-Item (Join-Path $source '*') $app -Recurse -Force
+ Copy-Item (Join-Path $root 'assets/brand/sahin-original.webp'),(Join-Path $root 'assets/brand/sahin.ico') $app
  $exe = Join-Path $Destination 'Sahin.exe'
  $stdout = Join-Path $work 'desktop-out.txt'
  $stderr = Join-Path $work 'desktop-err.txt'

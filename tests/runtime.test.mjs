@@ -355,3 +355,22 @@ test("real warehouse scan keeps ambiguous EAN read-only until operator chooses a
   assert.equal(db.prepare("SELECT COUNT(*) n FROM stock_counts").get().n,0);
  }finally{await close(server);db.close();}
 });
+
+test("approved branding is identical on local and public servers without exposing arbitrary assets",async()=>{
+ const {readFileSync}=await import("node:fs");
+ const original=readFileSync(new URL("../assets/brand/sahin-original.webp",import.meta.url));
+ const db=new DatabaseSync(":memory:"),central=new DatabaseSync(":memory:");
+ loadSchema(db);loadCentralSchema(central);
+ const local=localServer(db,{}),remote=centralServer(central,{});
+ try{
+  for(const server of [local,remote]){
+   const address=await listen(server);
+   const r=await fetch(address+"/assets/brand/sahin-original.webp");
+   assert.equal(r.status,200);assert.equal(r.headers.get("content-type"),"image/webp");
+   assert.deepEqual(Buffer.from(await r.arrayBuffer()),original);
+   const h=await fetch(address+"/assets/brand/sahin-original.webp",{method:"HEAD"});
+   assert.equal(h.status,200);assert.equal((await h.arrayBuffer()).byteLength,0);
+   assert.notEqual((await fetch(address+"/assets/brand/sahin.ico")).status,200);
+  }
+ }finally{await close(local);await close(remote);db.close();central.close();}
+});

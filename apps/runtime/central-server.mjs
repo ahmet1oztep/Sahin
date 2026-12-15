@@ -1,3 +1,4 @@
+import { serveBrand } from "./ui/brand.mjs";
 import { acceptDailyWorkbook } from "./daily-workbook.mjs";
 import { acceptWorkbook,mime } from "./stock-workbook.mjs";
 import { emailSettings,initEmail,subscriptionRoute } from "./email-channel.mjs";
@@ -16,6 +17,7 @@ export function centralServer(db,config){
    if(req.method==="GET"&&u.pathname==="/health")return reply(res,200,{service:"sahin-central",apiVersion:1});
    if(config.recoveryPending&&!["/api/v1/stock","/api/v1/stock.xlsx"].includes(u.pathname))return reply(res,503,{error:"RECOVERY_PENDING"});
    if(u.pathname==="/subscription"&&email)return await subscriptionRoute(req,res,db,email,u);
+   if(serveBrand(req,res,u.pathname))return;
    if(req.method==="GET"&&u.pathname==="/customer"){
     const stores=db.prepare("SELECT id FROM central_stores WHERE active=1 ORDER BY id").all().map(s=>s.id);
     const storeId=u.searchParams.get("store")??(stores.length===1?stores[0]:"");

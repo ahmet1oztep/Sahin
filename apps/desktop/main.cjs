@@ -35,7 +35,7 @@ function createWindow() {
     ...initialBounds(workArea),
     minWidth: Math.min(400, workArea.width),
     minHeight: Math.min(300, workArea.height),
-    title: "Şahin", frame: nativeFrame, resizable: true,
+    title: "Şahin", icon: join(__dirname,"sahin.ico"), frame: nativeFrame, resizable: true,
     maximizable: true, minimizable: true, show: false,
     backgroundColor: "#101820", autoHideMenuBar: true,
     webPreferences: {

@@ -4,7 +4,7 @@
 body { margin: 0; }
 .titlebar { height: 48px; display: flex; align-items: center; background: #182830; border-bottom: 1px solid #31464d; user-select: none; -webkit-app-region: drag; }
 .brand { display: flex; align-items: center; gap: 8px; padding: 0 12px; flex-shrink: 0; color: #e4c582; letter-spacing: 1.4px; }
-.brand svg { width: 27px; height: 27px; }
+.brand img { width:32px; height:32px; object-fit:contain; border-radius:7px; }
 .brand strong { font-size: 16px; }
 .product { font-size: 9px; color: #a5b8bb; }
 .drag-space { flex: 1; min-width: 4px; height: 100%; }

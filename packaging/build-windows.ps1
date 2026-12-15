@@ -14,6 +14,8 @@ foreach ($item in @(@{Folder='01-Market-Yerel-Sunucusu';Kind='local';Exe='SahinM
  if (!(Test-Path $license)) { throw 'Node redistribution license missing' }
  Copy-Item $license (Join-Path $dest 'runtime/NODE-LICENSE.txt')
  Copy-Item (Join-Path $root 'packages') $dest -Recurse
+ New-Item (Join-Path $dest 'assets/brand') -ItemType Directory -Force | Out-Null
+ Copy-Item (Join-Path $root 'assets/brand/sahin-original.webp') (Join-Path $dest 'assets/brand')
  New-Item (Join-Path $dest 'apps') -ItemType Directory -Force | Out-Null
  Copy-Item (Join-Path $root 'apps/runtime') (Join-Path $dest 'apps/runtime') -Recurse
  New-Item (Join-Path $dest 'apps/preview') -ItemType Directory -Force | Out-Null
@@ -24,7 +26,7 @@ foreach ($item in @(@{Folder='01-Market-Yerel-Sunucusu';Kind='local';Exe='SahinM
  if ($errors.Count -gt 0) { throw 'Service installer syntax invalid' }
  Set-Content (Join-Path $dest 'runtime-kind.txt') $item.Kind -Encoding ascii
  $exe=Join-Path $dest $item.Exe
- & $csc /nologo /target:exe /platform:x64 /reference:System.ServiceProcess.dll "/out:$exe" (Join-Path $root 'packaging/Launcher.cs')
+ & $csc /nologo /target:exe /platform:x64 /reference:System.ServiceProcess.dll /win32icon:"$(Join-Path $root 'assets/brand/sahin.ico')" "/out:$exe" (Join-Path $root 'packaging/Launcher.cs')
  if ($LASTEXITCODE -ne 0) { throw 'Launcher compilation failed' }
  & $exe --demo --check
  if ($LASTEXITCODE -ne 0) { throw 'Runtime smoke failed' }
