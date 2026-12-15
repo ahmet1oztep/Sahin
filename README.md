@@ -1,11 +1,20 @@
-# Sahin — Retail stock and expiry support
-Modular development prototype. Not production-ready; no live customer data.
+# Şahin — Retail stock and expiry decision support
+A local-first retail inventory and expiry application with a separate central customer service. The original six requirements are in Space 01; no real retailer data belongs in this public repository.
 
-- packages/core: shared calendar, quantities, money, lot-date rules.
-- packages/domain: business workflows.
-- packages/integration: read-only import previews.
-- packages/storage: SQLite schema, ordered by schema-files.json and schema-loader.mjs.
-- apps/preview: isolated demo, not connected to stock data.
-- tests: Node and SQLite checks. Run node scripts/check-architecture.mjs, node --test tests/*.test.mjs, then both Python schema tests.
+## Start here
+- `docs/DEVELOPER-GUIDE.md`: architecture, module ownership, invariants and tests.
+- `docs/REAL-INSTALL.md`: actual setup and acceptance conditions.
+- `apps/runtime/start.mjs`: local or central executable entry; first-run provisioning, maintenance and recovery.
+- `apps/preview`: isolated synthetic development preview. Never a live inventory source.
 
-Turkish/German user interface will be designed after business workflows. Never commit credentials or customer records.
+## Run development checks
+Use the Node version configured in GitHub Actions, with node:sqlite support.
+```sh
+node scripts/check-architecture.mjs
+node --test tests/*.test.mjs
+```
+Run both SQLite Python schema checks defined in CI. Windows folder packaging: `packaging/build-windows.ps1`.
+Do not use real credentials or customer records in source, fixtures or logs.
+
+## Status
+Working local/central implementation and automated tests; production acceptance requires the retailer's actual finalized POS document contract, physical batch handling, network/TLS, verified email sender and Windows service tests. No payment or fiscal receipt engine is included.

@@ -17,7 +17,7 @@ foreach ($item in @(@{Folder='01-Market-Yerel-Sunucusu';Kind='local';Exe='SahinM
  New-Item (Join-Path $dest 'apps') -ItemType Directory -Force | Out-Null
  Copy-Item (Join-Path $root 'apps/runtime') (Join-Path $dest 'apps/runtime') -Recurse
  New-Item (Join-Path $dest 'apps/preview') -ItemType Directory -Force | Out-Null
- foreach ($module in @('preview-controls.mjs','designs.mjs','customer-view.mjs','role-surface.mjs','warehouse-model.mjs','domain.mjs')) { Copy-Item (Join-Path $root ('apps/preview/'+$module)) (Join-Path $dest 'apps/preview') }
+ foreach ($module in @('preview-controls.mjs','designs.mjs','customer-view.mjs','customer-fixtures.mjs','customer-styles.mjs','role-surface.mjs','warehouse-model.mjs','domain.mjs')) { Copy-Item (Join-Path $root ('apps/preview/'+$module)) (Join-Path $dest 'apps/preview') }
  Copy-Item (Join-Path $root 'packaging/Install-Service.ps1') $dest
  $tokens=$null; $errors=$null
  [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $dest 'Install-Service.ps1'),[ref]$tokens,[ref]$errors) | Out-Null

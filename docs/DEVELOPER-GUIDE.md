@@ -1,0 +1,31 @@
+# Developer guide — Şahin
+## Code map
+| Module | Responsibility |
+|---|---|
+| packages/core | Pure money, dates, availability and quantity rules; no runtime dependencies |
+| packages/domain | Permission and business transitions; decision support and warehouse tasks |
+| packages/integration | POS/stock contracts, validation, signatures, CSV and XLSX |
+| packages/storage | SQLite transaction boundaries, ledger, idempotency, audit, read models |
+| apps/runtime/staff-auth.mjs | Trusted browser authentication and origin checks |
+| apps/runtime/staff-actions.mjs | POST form validation and business service dispatch |
+| apps/runtime/ui/staff-view.mjs | Role-specific screen selection and shared context |
+| apps/runtime/ui/*.mjs | Individual read-only screens, forms, shell and styles |
+| apps/runtime/local-server.mjs | Local API and scheduled coordination |
+| apps/runtime/daily-workbook.mjs | Durable daily archive independent from live publication |
+| apps/runtime/central-server.mjs | Signed stock and archive receiver, public offers |
+| apps/runtime/setup.mjs / maintenance.mjs | Offline administrator provisioning and recovery |
+| apps/runtime/email-channel.mjs | Optional double opt-in email channel |
+| apps/preview | Synthetic fixtures and development presentation; customer styles separated |
+## Critical invariants / Neden böyle?
+- Actor, store and trusted time belong to authenticated server context; forms cannot supply them.
+- Stock mutations are atomic and use expected versions or idempotency keys. No synthetic POS checkpoints. GTIN alone cannot establish a physical lot.
+- An uncertain or stale source must not publish offers. Candidate preparation does not confirm shelf or POS price. Re-evaluate stale campaign evidence; no silent price activation.
+- Historical XLSX uses a signed snapshot and deterministic workbook. Archive-only reception must never replace the latest live snapshot. Daily queue survives network outage and restart. Existing JSON endpoint and legacy workbook endpoint remain compatible.
+- Monetary values are integer cents. Known net acquisition cost is not profit. Unknown cost stays unknown; hypothetical gross revenue is a ceiling, not a forecast.
+- DB schema migration v1→v2 is additive and transactional; recovery accepts prior supported versions. Do not hand-edit ledgers.
+- Read model functions own their transactions; do not nest SQLite transactions. No network awaits inside a transaction.
+- The source code and installed runtime directory must be administrator-owned and not writable by normal users. Data access is narrower; never put keys in logs.
+## Change checklist
+Write a failing regression test for a behavior defect; reuse core/domain functions; place HTML in the corresponding screen, writes in staff-actions/service; keep TR/DE labels; document the reason for non-obvious security and financial rules. Test local and central runtime, role scope, malformed requests, retries and recovery. Check Windows packaging. Browser/device and actual vendor acceptance are separate gates.
+## Remaining boundaries
+The shared presentation still imports preview visual tokens; no demo data may enter the real read model. Some screen SQL and HTML are still colocated; move queries into storage read-models when editing. Some source lines are long and the syntax/layer check is not a full lint/type system. Physical POS, SCM, Office and real delivery tests require the actual environment. If the original database cannot be read, do not invent a recovery high-water mark: restore using independently verified source/central evidence and operator procedure before resuming.

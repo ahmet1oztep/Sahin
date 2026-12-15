@@ -237,3 +237,74 @@ test("central recovery blocks public pages and requires newer snapshots before r
  const server=centralServer(db,{recoveryPending:true,recovery:{startedAt:new Date().toISOString(),baseline:{stores:[{id:"s",revision:1}]}}});
  try{const a=await listen(server);assert.equal((await fetch(a+"/customer?store=s")).status,503);assert.equal((await fetch(a+"/api/v1/offers?store=s")).status,503);}finally{await close(server);db.close();}
 });
+
+test("daily workbook survives offline midnight, sends historical days without publishing them",async()=>{
+ const {queueStockTransfer}=await import("../packages/storage/stock-transfer-service.mjs");
+ const {captureDailyWorkbook,deliverDailyWorkbook,acceptDailyWorkbook}=await import("../apps/runtime/daily-workbook.mjs");
+ const {mkdtempSync,existsSync,rmSync}=await import("node:fs"),{tmpdir}=await import("node:os"),{join}=await import("node:path");
+ const root=mkdtempSync(join(tmpdir(),"daily-xlsx-")),db=new DatabaseSync(":memory:"),central=new DatabaseSync(":memory:");
+ loadSchema(db);loadCentralSchema(central);
+ try{
+  db.exec("INSERT INTO stores(id,name) VALUES('s','Actual'); INSERT INTO staff(id,role) VALUES('m','manager'); INSERT INTO staff_stores VALUES('m','s');");
+  central.exec("INSERT INTO central_stores(id,timezone) VALUES('s','Europe/Berlin')");
+  for(const at of ["2026-12-15T10:00:00Z","2026-12-16T10:00:00Z"]){
+   queueStockTransfer(db,{actorId:"m",storeId:"s",at});
+   captureDailyWorkbook(db,"s",join(root,"local"));
+  }
+  assert.equal(db.prepare("SELECT COUNT(*) n FROM daily_workbook_queue WHERE sent_revision=0").get().n,2);
+  assert.ok(existsSync(join(root,"local","s","2026-12-15.xlsx")));
+  const key=Buffer.alloc(32,4),request={storeId:"s",endpoint:"https://example.test/api/v1/stock",key,dir:root};
+  await assert.rejects(()=>deliverDailyWorkbook(db,{...request,fetchImpl:async()=>{throw Error("OFFLINE");}}));
+  assert.equal(db.prepare("SELECT COUNT(*) n FROM daily_workbook_queue WHERE sent_revision=0").get().n,2);
+  const send=()=>deliverDailyWorkbook(db,{...request,fetchImpl:async(url,o)=>{
+   assert.equal(url.pathname,"/api/v1/daily-stock");
+   const ack=acceptDailyWorkbook(central,{storeId:"s",json:o.body,signature:o.headers["x-sahin-signature"],key,dir:join(root,"central"),at:"2026-12-17T10:00:00Z"});
+   return {ok:true,json:async()=>ack};
+  }});
+  assert.equal((await send()).businessDate,"2026-12-15");assert.equal((await send()).businessDate,"2026-12-16");
+  assert.equal((await send()).status,"idle");
+  assert.equal(central.prepare("SELECT COUNT(*) n FROM central_snapshots").get().n,0);
+  assert.equal(central.prepare("SELECT COUNT(*) n FROM central_workbook_archive").get().n,2);
+  assert.ok(existsSync(join(root,"central","s","2026-12-15.xlsx")));
+ }finally{db.close();central.close();rmSync(root,{recursive:true,force:true});}
+});
+test("automatic candidate changes with business day without confirming a new price",async()=>{
+ const {prepareDueCampaigns}=await import("../apps/runtime/local-server.mjs");
+ const {recordPosCheckpoint}=await import("../packages/storage/pos-integrity.mjs");
+ const {warehouseOperation}=await import("../packages/storage/warehouse-service.mjs");
+ const db=new DatabaseSync(":memory:");loadSchema(db);
+ try{
+  db.exec("INSERT INTO stores(id,name) VALUES('s','Store'); INSERT INTO products(id,gtin,name_de,name_tr,price_cents) VALUES('p','4006381333931','Milch','Süt',200); INSERT INTO staff(id,role) VALUES('m','manager'),('c','cashier'); INSERT INTO staff_stores VALUES('m','s'),('c','s'); INSERT INTO pos_sources VALUES('s','pos','shelf_only',1); INSERT INTO store_locations(store_id,code,kind) VALUES('s','S','shelf'); INSERT INTO lots(id,store_id,product_id,lot_code,date_kind,expiry_date) VALUES('l','s','p','A','USE','2026-12-17'); INSERT INTO stock_events(id,lot_id,kind,delta) VALUES('e','l','RECEIPT',10);");
+  const cfg={storeId:"s",campaignActorId:"m"},first="2026-12-15T10:00:00Z";
+  warehouseOperation(db,{actorId:"m",id:"putaway",lotId:"l",kind:"move",quantity:10,toLocation:"S",reasonCode:"putaway",expectedVersion:2,at:first});
+  for(const [id,at,percent] of [["one",first,30],["two","2026-12-16T10:00:00Z",50]]){
+   recordPosCheckpoint(db,{actorId:"c",storeId:"s",sourceId:"pos",id,throughSequence:0,at});
+   assert.equal(prepareDueCampaigns(db,cfg,at).prepared,1);
+   assert.equal(db.prepare("SELECT percent FROM campaigns WHERE status='pending'").get().percent,percent);
+  }
+  assert.equal(db.prepare("SELECT COUNT(*) n FROM campaign_price_confirmations").get().n,0);
+  assert.equal(db.prepare("SELECT COUNT(*) n FROM campaigns WHERE status='cancelled'").get().n,1);
+ }finally{db.close();}
+});
+test("manager decisions distinguish cost evidence from potential revenue and enforce role",async()=>{
+ const {managerDecisions}=await import("../packages/storage/manager-decisions.mjs");
+ const db=new DatabaseSync(":memory:");loadSchema(db);
+ try{
+  db.exec("INSERT INTO stores(id,name) VALUES('s','Store'); INSERT INTO products(id,gtin,name_de,name_tr,price_cents) VALUES('p','4006381333931','Milch','Süt',200); INSERT INTO staff(id,role) VALUES('m','manager'),('w','warehouse'); INSERT INTO staff_stores VALUES('m','s'),('w','s'); INSERT INTO lots(id,store_id,product_id,lot_code,date_kind,expiry_date) VALUES('l','s','p','A','USE','2026-12-16'); INSERT INTO stock_events(id,lot_id,kind,delta) VALUES('e','l','RECEIPT',10);");
+  const ctx={actorId:"m",storeId:"s",at:"2026-12-15T10:00:00Z"};
+  const d=managerDecisions(db,ctx);assert.equal(d.summary.units,10);assert.equal(d.summary.unknownCostUnits,10);assert.equal(d.ready,false);assert.equal(d.summary.suggestedGrossCents,0);
+  assert.throws(()=>managerDecisions(db,{...ctx,actorId:"w"}),/FORBIDDEN/);
+  const local=localServer(db,{storeId:"s",credentials:[{kind:"staff",actorId:"m",token}]});
+  try{const a=await listen(local);const r=await fetch(a+"/app",{headers:{authorization:"Basic "+Buffer.from("m:"+token).toString("base64")}});assert.equal(r.status,200);assert.match(await r.text(),/Bugünkü kararlar/);}finally{await close(local);}
+ }finally{db.close();}
+});
+test("schema v1 upgrades without losing inventory",async()=>{
+ const {openDatabase}=await import("../apps/runtime/database.mjs");
+ const {mkdtempSync,rmSync}=await import("node:fs"),{tmpdir}=await import("node:os"),{join}=await import("node:path");
+ const root=mkdtempSync(join(tmpdir(),"sahin-migrate-")),path=join(root,"local.sqlite");
+ try{
+  let db=new DatabaseSync(path);loadSchema(db);
+  db.exec("DROP TABLE daily_workbook_queue; PRAGMA user_version=1; INSERT INTO stores(id,name) VALUES('s','Actual');");db.close();
+  db=openDatabase(path,"local");try{assert.equal(db.prepare("PRAGMA user_version").get().user_version,2);assert.equal(db.prepare("SELECT name FROM stores").get().name,"Actual");assert.equal(db.prepare("SELECT COUNT(*) n FROM daily_workbook_queue").get().n,0);}finally{db.close();}
+ }finally{rmSync(root,{recursive:true,force:true});}
+});

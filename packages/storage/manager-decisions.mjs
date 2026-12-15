@@ -37,7 +37,7 @@ export function managerDecisions(db,{actorId,storeId,at}){
   }
   risk.sort((a,b)=>a.days-b.days||b.units-a.units||a.lotId.localeCompare(b.lotId));
   const counts=can(actor,"stock.adjust",storeId)?countReviewQueue(db,{actorId,storeId}).map(c=>({...c,...stockDiscrepancy({recorded:c.recorded_qty,physical:c.physical_qty,costCents:knownUnitCost(db,c.lot_id)})})):[];
-  const waste=wasteReport(db.prepare("SELECT -e.delta qty,w.reason,w.net_cost_cents costCents FROM waste_details w JOIN stock_events e ON e.id=w.event_id JOIN lots l ON l.id=e.lot_id WHERE l.store_id=? AND e.delta<0 AND substr(e.created_at,1,10)=?").all(storeId,asOf));
+  const waste=wasteReport(db.prepare("SELECT -e.delta qty,w.reason,w.net_cost_cents costCents,e.created_at FROM waste_details w JOIN stock_events e ON e.id=w.event_id JOIN lots l ON l.id=e.lot_id WHERE l.store_id=? AND e.delta<0 AND e.created_at>=? AND e.created_at<?").all(storeId,new Date(Date.parse(asOf+"T00:00:00Z")-86400000).toISOString(),new Date(Date.parse(asOf+"T00:00:00Z")+172800000).toISOString()).filter(r=>businessDay(r.created_at,store.timezone)===asOf));
   const campaigns=db.prepare("SELECT status,COUNT(*) n FROM campaigns WHERE store_id=? AND status IN('pending','approved') GROUP BY status").all(storeId);
   return {asOf,ready:model.publicationReady,feed:model.feed,risk,summary,counts,waste,campaigns,tasks,pendingPosReviews:model.pendingPosReviews};
  });
