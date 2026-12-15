@@ -8,7 +8,7 @@ import { resolveReceiptFindings } from "./receipt-findings.mjs";
 const idOk=s=>typeof s==="string"&&/^[A-Za-z0-9._-]{1,80}$/.test(s);
 const positive=n=>Number.isSafeInteger(n)&&n>0;
 
-export function createReceiptDraft(db,{actorId,storeId,supplierId,externalRef,lines,at}){
+export function createReceiptDraft(db,{actorId,storeId,supplierId,externalRef,lines,at,importEvidence=null}){
  return transaction(db,()=>{
   requireClock(at);
   const actor=actorFromDb(db,actorId);
@@ -36,6 +36,10 @@ export function createReceiptDraft(db,{actorId,storeId,supplierId,externalRef,li
    db.prepare("INSERT INTO receipt_expectations VALUES(?,?,?)").run(lineId,1,JSON.stringify(expected));
   }
   db.prepare("INSERT INTO receipt_documents VALUES(?,?,?,?)").run(receiptId,hash,actor.id,at);
+  if(importEvidence){
+   if(!/^[a-f0-9]{64}$/.test(importEvidence.sourceHash)||importEvidence.rowCount!==clean.length)throw Error("INVALID_IMPORT_EVIDENCE");
+   db.prepare("INSERT INTO receipt_import_evidence VALUES(?,?,?,?)").run(receiptId,importEvidence.sourceHash,JSON.stringify(importEvidence.mapping),importEvidence.rowCount);
+  }
   writeAudit(db,auditEvent({id:"draft:"+receiptId,actor,action:"receipt.create",storeId,targetId:receiptId,at,after:{status:"draft"},correlationId:receiptId}));
   return {receiptId,replayed:false};
  });

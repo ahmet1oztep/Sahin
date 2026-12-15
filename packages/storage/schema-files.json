@@ -9,5 +9,6 @@
   "observation-schema.sql",
   "receipt-followup-schema.sql",
   "count-schema.sql",
-  "task-schema.sql"
+  "task-schema.sql",
+  "receipt-import-schema.sql"
 ]
