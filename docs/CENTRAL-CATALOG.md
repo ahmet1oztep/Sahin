@@ -1,0 +1,2 @@
+# Product image matching
+A trusted central admin imports curated product identities and raster image asset paths. Exact canonical GTIN match; for no GTIN, explicit store/local product/internal code link. No fuzzy name matching or remote image fetching. Missing/ambiguous identity yields null, client uses a neutral placeholder. Public offers include only curated image path and optional central product ID. Real product photos, image rights, upload/storage, authenticated admin endpoint are not deployed.

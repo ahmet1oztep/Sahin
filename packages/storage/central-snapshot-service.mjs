@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { transaction } from "./db-helpers.mjs";
 import { authenticateSnapshot } from "../integration/snapshot-signature.mjs";
 import { validateSnapshot,utcMillis } from "../integration/snapshot-validation.mjs";
-export function loadCentralSchema(db){db.exec(readFileSync(new URL("central-schema.sql",import.meta.url),"utf8"));}
+export function loadCentralSchema(db){for(const file of ["central-schema.sql","central-catalog-schema.sql"])db.exec(readFileSync(new URL(file,import.meta.url),"utf8"));}
 export function acceptStockSnapshot(db,{json,signature},{storeId,key,receivedAt}){
  authenticateSnapshot(json,signature,key);
  const parsed=JSON.parse(json);
