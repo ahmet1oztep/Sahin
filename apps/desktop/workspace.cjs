@@ -3,13 +3,15 @@ const { randomUUID } = require("node:crypto");
 const { WebContentsView, session } = require("electron");
 const { allowedRequest, allowedNavigation } = require("./connection-policy.cjs");
 const { workspaceBounds } = require("./layout.cjs");
+const { readAppearance } = require("./appearance.cjs");
 
 /**
  * Untrusted server content is isolated from the local window controls. Each
  * connection gets a new in-memory session; no Electron bridge is injected.
  */
 class Workspace {
-  constructor(host, notify) {
+  constructor(host, notify, appearanceStore = null) {
+    this.appearanceStore = appearanceStore;
     this.host = host;
     this.notify = notify;
     this.current = null;
@@ -36,7 +38,7 @@ class Workspace {
       nodeIntegration: false, webviewTag: false, devTools: false
     }});
     const wc = view.webContents;
-    const entry = { view, origin, auth, session: isolated, failedAuth: false, challenges: 0 };
+    const entry = { view, origin, auth, session: isolated, failedAuth: false, challenges: 0, initial: true };
     this.current = entry;
     isolated.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
     isolated.setPermissionCheckHandler(() => false);
@@ -67,6 +69,13 @@ class Workspace {
         this.notify("CONTENT_FAILED");
       }
     });
+    wc.on("did-finish-load", async () => {
+      if (entry.initial || this.current !== entry || !this.appearanceStore ||
+          !allowedNavigation(wc.getURL(), origin)) return;
+      const value = await readAppearance(wc);
+      if (this.current === entry && value && allowedNavigation(wc.getURL(), origin))
+        this.appearanceStore.save(value);
+    });
     this.host.contentView.addChildView(view);
     view.setVisible(false);
     this.layout();
@@ -74,6 +83,25 @@ class Workspace {
       await wc.loadURL(origin + "/app?lang=" + (lang === "de" ? "de" : "tr"));
       if (this.current !== entry) return false;
       if (entry.failedAuth) throw Error("AUTH_FAILED");
+      if (this.appearanceStore) {
+        const initial = await readAppearance(wc);
+        if (this.current !== entry) return false;
+        const saved = initial && this.appearanceStore.get(initial.role);
+        if (saved && (saved.design !== initial.design || saved.theme !== initial.theme)) {
+          const url = new URL(wc.getURL());
+          if (allowedNavigation(url.href, origin)) {
+            url.searchParams.set("design",saved.design);
+            url.searchParams.set("theme",saved.theme);
+            await wc.loadURL(url.href);
+          }
+        }
+        if (this.current !== entry) return false;
+        if (entry.failedAuth) throw Error("AUTH_FAILED");
+        const current = await readAppearance(wc);
+        if (this.current !== entry) return false;
+        if (current) this.appearanceStore.save(current);
+      }
+      entry.initial = false;
       this.show(true);
       return true;
     } catch (error) {

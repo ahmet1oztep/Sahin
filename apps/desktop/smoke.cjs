@@ -12,14 +12,20 @@ async function runSmoke(win, workspace) {
       return res.end("Authentication required");
     }
     res.writeHead(200, { "Content-Type": "text/html" });
-    res.end("<!doctype html><title>Smoke</title><p id='fixture'>Workspace</p>");
+    const url=new URL(req.url,"http://localhost");
+    const design=url.searchParams.get("design")==="classic"?"classic":"focus";
+    const theme=url.searchParams.get("theme")==="nordic"?"nordic":"emerald";
+    res.end("<!doctype html><title>Smoke</title><body data-role='warehouse' data-design='"+design+"' data-theme='"+theme+"'><p id='fixture'>Workspace</p></body>");
   });
   await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
   try {
     assert.equal(await win.webContents.executeJavaScript("typeof sahinWindow.command"), "function");
     const origin = "http://127.0.0.1:" + server.address().port;
+    workspace.appearanceStore.save({role:"warehouse",design:"classic",theme:"nordic"});
     assert.equal(await workspace.connect(origin, { actor:"test", token }, "tr"), true);
     const wc = workspace.current.view.webContents;
+    assert.equal(new URL(wc.getURL()).searchParams.get("design"),"classic");
+    assert.equal(new URL(wc.getURL()).searchParams.get("theme"),"nordic");
     assert.equal(await wc.executeJavaScript("typeof sahinWindow"), "undefined");
     assert.equal(await wc.executeJavaScript("typeof require"), "undefined");
     assert.equal(await wc.executeJavaScript("document.getElementById('fixture').textContent"), "Workspace");

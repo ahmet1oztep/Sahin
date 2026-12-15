@@ -25,3 +25,21 @@ test("desktop viewport stays within native work area and preserves 48 DIP chrome
     assert.equal(view.height+view.y,b.height);
   }
 });
+
+test("appearance persists only allowlisted tokens and separates roles",async()=>{
+ const {AppearanceStore,appearance}= (await import("../apps/desktop/appearance.cjs")).default;
+ const fs=await import("node:fs"),os=await import("node:os"),path=await import("node:path");
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),"sahin-appearance-"));
+ try {
+  const store=new AppearanceStore(dir);
+  assert.equal(store.save({role:"warehouse",design:"focus",theme:"emerald",token:"secret",address:"private"}),true);
+  assert.equal(store.save({role:"manager",design:"classic",theme:"nordic"}),true);
+  assert.equal(store.save({role:"warehouse",design:"invalid",theme:"emerald"}),false);
+  assert.equal(appearance({role:"__proto__",design:"focus",theme:"emerald"}),null);
+  const reopened=new AppearanceStore(dir);
+  assert.deepEqual(reopened.get("warehouse"),{role:"warehouse",design:"focus",theme:"emerald"});
+  assert.deepEqual(reopened.get("manager"),{role:"manager",design:"classic",theme:"nordic"});
+  assert.equal(reopened.get("cashier"),null);
+  assert.doesNotMatch(fs.readFileSync(path.join(dir,"appearance-v1.json"),"utf8"),/secret|private|token|address/);
+ } finally {fs.rmSync(dir,{recursive:true,force:true});}
+});

@@ -5,6 +5,7 @@ const { pathToFileURL } = require("node:url");
 const { initialBounds } = require("./layout.cjs");
 const { connectionOrigin, credentials } = require("./connection-policy.cjs");
 const { Workspace } = require("./workspace.cjs");
+const { AppearanceStore } = require("./appearance.cjs");
 
 const smoke = process.argv.includes("--smoke-test");
 const nativeFrame = process.argv.includes("--native-frame");
@@ -43,7 +44,7 @@ function createWindow() {
       sandbox: true, nodeIntegration: false, webviewTag: false, devTools: false
     }
   });
-  workspace = new Workspace(win, error => { status = error; state(); });
+  workspace = new Workspace(win, error => { status = error; state(); }, new AppearanceStore(app.getPath("userData")));
   win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   win.webContents.on("will-navigate", event => event.preventDefault());
   win.webContents.session.setPermissionRequestHandler((_wc, _p, cb) => cb(false));
