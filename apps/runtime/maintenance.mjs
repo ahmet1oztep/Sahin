@@ -1,0 +1,105 @@
+// Offline administrator maintenance. No remote administration or credential disclosure in logs.
+import { existsSync,mkdirSync,readFileSync,writeFileSync,renameSync,rmSync,copyFileSync,readdirSync } from "node:fs";
+import { resolve,join } from "node:path";
+import { randomUUID,randomBytes } from "node:crypto";
+import { DatabaseSync } from "node:sqlite";
+import { createInterface } from "node:readline/promises";
+import { openDatabase } from "./database.mjs";
+import { transaction } from "../../packages/storage/db-helpers.mjs";
+export function lockRuntime(dir){
+ const path=join(dir,"runtime.lock");mkdirSync(dir,{recursive:true});
+ try{writeFileSync(path,String(process.pid),{flag:"wx",mode:0o600});}catch(e){
+  if(e.code!=="EEXIST")throw e;
+  const pid=Number(readFileSync(path,"utf8"));if(!Number.isSafeInteger(pid)||pid<=0)throw Error("RUNTIME_LOCK_REVIEW");
+  try{process.kill(pid,0);throw Error("RUNTIME_RUNNING");}catch(err){if(err.code!=="ESRCH")throw err;}
+  // Stale locks are deliberately not reclaimed automatically: avoid racing another installer.
+  throw Error("STALE_RUNTIME_LOCK_REVIEW");
+ }
+ const unlock=()=>{try{if(readFileSync(path,"utf8")===String(process.pid))rmSync(path);}catch{}};
+ process.once("exit",unlock);return ()=>{process.removeListener("exit",unlock);unlock();};
+}
+function atomicConfig(dir,cfg){
+ const tmp=join(dir,".config-"+randomUUID()+".json");try{writeFileSync(tmp,JSON.stringify(cfg,null,2),{flag:"wx",mode:0o600});renameSync(tmp,join(dir,"config.json"));}finally{rmSync(tmp,{force:true});}
+}
+export function staffMaintenance(db,dir,config,{ownerId,ownerToken,action,actorId,role}){
+ const owner=config.credentials.find(c=>c.kind==="staff"&&c.actorId===ownerId&&c.token===ownerToken);
+ const scope=db.prepare("SELECT s.role,s.active FROM staff s JOIN staff_stores x ON x.staff_id=s.id WHERE s.id=? AND x.store_id=?").get(ownerId,config.storeId);
+ if(!owner||scope?.role!=="owner"||scope.active!==1)throw Error("FORBIDDEN");
+ if(!/^[A-Za-z0-9_-]{1,64}$/.test(actorId??"")||!["add","rotate","disable","enable"].includes(action))throw Error("INVALID_STAFF");
+ const old=config.credentials.find(c=>c.actorId===actorId);
+ const row=db.prepare("SELECT s.role,s.active FROM staff s JOIN staff_stores x ON x.staff_id=s.id WHERE s.id=? AND x.store_id=?").get(actorId,config.storeId);
+ if(old?.kind==="pos"||actorId===ownerId&&action==="disable"||actorId===config.transfer?.actorId&&action==="disable")throw Error("PROTECTED_ACCOUNT");
+ const token=randomBytes(32).toString("hex"),next={...config,credentials:[...config.credentials]};
+ if(action==="add"){
+  if(old||!["manager","warehouse","cashier","auditor"].includes(role)||row&&row.role!==role)throw Error("INVALID_STAFF");
+  // DB first: failure to save config leaves a non-authenticating row, retry can finish it.
+  transaction(db,()=>{if(!row){db.prepare("INSERT INTO staff(id,role) VALUES(?,?)").run(actorId,role);db.prepare("INSERT INTO staff_stores VALUES(?,?)").run(actorId,config.storeId);}});
+  next.credentials.push({kind:"staff",actorId,token});
+ }else{
+  if(!old||!row)throw Error("STAFF_NOT_FOUND");
+  if(action==="rotate")next.credentials=next.credentials.map(c=>c.actorId===actorId?{...c,token}:c);
+  else db.prepare("UPDATE staff SET active=? WHERE id=?").run(action==="enable"?1:0,actorId);
+ }
+ if(["add","rotate"].includes(action))atomicConfig(dir,next);
+ db.prepare("INSERT INTO audit_events(id,actor_id,store_id,action,target_type,target_id,at_utc,after_json) VALUES(?,?,?,?,?,?,?,?)").run(randomUUID(),ownerId,config.storeId,"users.manage","staff",actorId,new Date().toISOString(),JSON.stringify({operation:action}));
+ return {actorId,token:["add","rotate"].includes(action)?token:null};
+}
+function verifyDb(path,kind,config){
+ const db=new DatabaseSync(path,{readOnly:true});
+ try{
+  if(db.prepare("PRAGMA user_version").get().user_version!==1||db.prepare("PRAGMA integrity_check").get().integrity_check!=="ok"||db.prepare("PRAGMA foreign_key_check").all().length)throw Error("BACKUP_INVALID");
+  if(kind==="local"&&!db.prepare("SELECT id FROM stores WHERE id=?").get(config.storeId))throw Error("BACKUP_SCOPE_MISMATCH");
+  if(kind==="central"){const expected=Object.keys(config.storeKeyFiles??config.storeKeyEnvs??{}).sort(),actual=db.prepare("SELECT id FROM central_stores ORDER BY id").all().map(x=>x.id);if(JSON.stringify(expected)!==JSON.stringify(actual))throw Error("BACKUP_SCOPE_MISMATCH");}
+ }finally{db.close();}
+}
+export function restoreOffline(kind,dir,config,backup){
+ if(!["local","central"].includes(kind)||!config.backupDir)throw Error("BACKUP_NOT_CONFIGURED");
+ if(!new RegExp("^"+kind+"-\\d{4}-\\d{2}-\\d{2}\\.sqlite$").test(backup))throw Error("INVALID_BACKUP_NAME");
+ const source=join(config.backupDir,backup),target=join(dir,kind+".sqlite");
+ verifyDb(source,kind,config);const staged=join(dir,".restore-"+randomUUID()+".sqlite");
+ const archive=join(dir,"recovery-"+randomUUID());mkdirSync(archive,{mode:0o700});
+ try{
+  copyFileSync(source,staged);verifyDb(staged,kind,config);
+  // Preserve config and original complete DB before replacing. No automatic feed resume.
+  copyFileSync(join(dir,"config.json"),join(archive,"config.json"));
+  const db=openDatabase(target,kind);try{const checkpoint=db.prepare("PRAGMA wal_checkpoint(TRUNCATE)").get();if(checkpoint.busy)throw Error("DATABASE_BUSY");}finally{db.close();}
+  for(const suffix of ["","-wal","-shm"])if(existsSync(target+suffix))copyFileSync(target+suffix,join(archive,kind+".sqlite"+suffix));
+  atomicConfig(dir,{...config,recoveryPending:true});
+  for(const suffix of ["-wal","-shm"])rmSync(target+suffix,{force:true});
+  renameSync(staged,target);
+  return {archive,recoveryPending:true};
+ }finally{rmSync(staged,{force:true});}
+}
+export function inspectInstall(db,kind,config){
+ const checks={database:db.prepare("PRAGMA integrity_check").get().integrity_check==="ok",foreignKeys:!db.prepare("PRAGMA foreign_key_check").all().length,recovery:!config.recoveryPending,tls:["127.0.0.1","::1"].includes(config.host??"127.0.0.1")||!!(config.tlsKey&&config.tlsCert&&existsSync(config.tlsKey)&&existsSync(config.tlsCert))};
+ if(kind==="local"){
+  checks.store=!!db.prepare("SELECT id FROM stores WHERE id=?").get(config.storeId);
+  checks.catalog=db.prepare("SELECT COUNT(*) n FROM products").get().n>0;
+  checks.locations=db.prepare("SELECT COUNT(*) n FROM store_locations WHERE store_id=? AND active=1").get(config.storeId).n>0;
+  checks.posConfigured=!!db.prepare("SELECT source_id FROM pos_sources WHERE store_id=? AND active=1").get(config.storeId)&&config.credentials.some(c=>c.kind==="pos");
+  checks.transferConfigured=!!(config.transfer?.endpoint&&config.transfer.keyFile&&existsSync(config.transfer.keyFile));
+ }else checks.storeKeys=Object.values(config.storeKeyFiles??{}).length>0&&Object.values(config.storeKeyFiles??{}).every(p=>existsSync(p));
+ return checks;
+}
+export async function maintenanceWizard(kind,dir,config){
+ if(!process.stdin.isTTY)throw Error("INTERACTIVE_MAINTENANCE_REQUIRED");
+ const rl=createInterface({input:process.stdin,output:process.stdout}),ask=async q=>(await rl.question(q+": ")).trim();
+ try{
+  console.log("SAHIN | Bakım / Wartung\n1 Kurulum denetimi / Prüfung\n2 Yedekten geri yükle / Wiederherstellen\n3 Personel / Personal");
+  const action=await ask("Seçim / Auswahl");
+  if(action==="2"){
+   const backups=readdirSync(config.backupDir??join(dir,"backups")).filter(x=>x.startsWith(kind+"-")&&x.endsWith(".sqlite"));console.log(backups.join("\n"));
+   const filename=await ask("Yedek adı / Sicherung");if(await ask("Sunucular ve POS durduruldu, geri yüklemeyi onayla: RESTORE")!=="RESTORE")throw Error("CANCELLED");
+   const r=restoreOffline(kind,dir,config,filename);console.log("RESTORE_OK "+r.archive+"\nRECOVERY_PENDING: reconcile POS and central revisions before resuming.");return;
+  }
+  const db=openDatabase(join(dir,kind+".sqlite"),kind);
+  try{
+   if(action==="1"){console.log(JSON.stringify(inspectInstall(db,kind,config),null,2));return;}
+   if(action==="3"&&kind==="local"){
+    const ownerId=await ask("Owner ID"),ownerToken=await ask("Owner token (private console)"),operation=await ask("add / rotate / disable / enable"),actorId=await ask("Personel ID"),role=operation==="add"?await ask("manager / warehouse / cashier / auditor"):null;
+    const r=staffMaintenance(db,dir,config,{ownerId,ownerToken,action:operation,actorId,role});console.log("STAFF_OK "+r.actorId);if(r.token)console.log("Private new token: "+r.token);return;
+   }
+   throw Error("INVALID_SELECTION");
+  }finally{db.close();}
+ }finally{rl.close();}
+}

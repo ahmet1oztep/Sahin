@@ -5,6 +5,7 @@ import { actorFromDb,businessDay,readSnapshot } from "../../packages/storage/db-
 import { can,requirePermission } from "../../packages/domain/permissions.mjs";
 import { readStockModel } from "../../packages/storage/stock-read-model.mjs";
 import { campaignFromRow } from "../../packages/storage/campaign-stock.mjs";
+import { verifyBatch } from "../../packages/storage/pos-integrity.mjs";
 import { dailyTasks } from "../../packages/storage/task-service.mjs";
 import { recordCount,decideCount,countReviewQueue } from "../../packages/storage/count-service.mjs";
 import { warehouseOperation,warehouseStock } from "../../packages/storage/warehouse-service.mjs";
@@ -63,7 +64,11 @@ function renderApp(db,{actor,storeId,at,lang,screen,q,result,error}){
  if(["stock","count","move","hold"].includes(screen)){
   const locs=warehouse||manager?db.prepare("SELECT code,kind FROM store_locations WHERE store_id=? AND active=1 ORDER BY code").all(storeId):[];
   const operations=r=>{
-   if(!["count","move","hold"].includes(screen))return manager&&permission("campaign.propose")&&r.offerEligible?form("campaign.prepare",{lotId:r.lotId},"",t("Öneri oluştur","Vorschlag erstellen")):"";
+   if(!["count","move","hold"].includes(screen)){
+    let controls=manager&&permission("campaign.propose")&&r.offerEligible?form("campaign.prepare",{lotId:r.lotId},"",t("Öneri oluştur","Vorschlag erstellen")):"";
+    if(permission("stock.adjust")&&!r.batchVerified)controls+=form("batch.verify",{id:randomUUID(),lotId:r.lotId,expectedVersion:r.version},'<label>'+t("Fiziksel adet","Ist-Menge")+input("physical","number",'min="0" required')+'</label><label>'+t("Parti kodu","Charge")+input("batchCode","text",'required')+'</label><label>'+t("Tarih","Datum")+input("expiryDate","date")+'</label>',t("Partiyi doğrula","Charge bestätigen"));
+    return controls;
+   }
    const details=warehouseStock(db,{actorId:actor.id,lotId:r.lotId});
    const sources=[["",t("Yerleştirilmemiş","Nicht eingelagert")+" ("+details.unallocated+")"],...details.locations.map(x=>[x.location_code,x.location_code+" ("+x.qty+")"])];
    const common={id:randomUUID(),lotId:r.lotId,expectedVersion:r.version};
@@ -137,6 +142,7 @@ function runAction(db,ctx,f){
  const lot=()=>{if(!db.prepare("SELECT id FROM lots WHERE id=? AND store_id=?").get(lotId,storeId))throw Error("FORBIDDEN");return {...data,lotId};};
  const movement=()=>({...lot(),id:f.get("id"),expectedVersion:number(f,"expectedVersion"),quantity:number(f,"quantity"),fromLocation:f.get("fromLocation")||null,reasonCode:f.get("reasonCode")});
  switch(action){
+ case "batch.verify":requirePermission(actor,"stock.adjust",storeId);return verifyBatch(db,{...lot(),id:f.get("id"),expectedVersion:number(f,"expectedVersion"),physical:number(f,"physical"),batchCode:f.get("batchCode"),expiryDate:f.get("expiryDate")||null});
  case "master.add":{const kind=f.get("kind");if(!["products","suppliers","locations"].includes(kind))throw Error("INVALID_MASTER_KIND");const row=Object.fromEntries(columns[kind].map(k=>[k,f.get(k==="kind"?"kindLocation":k)??""]));return addMasterData(db,{...data,kind,row});}
  case "campaign.prepare":requirePermission(actor,"campaign.propose",storeId);return prepareExpiryCampaign(db,lot());
  case "campaign.approve":requirePermission(actor,"campaign.approve",storeId);return approveExpiryCampaign(db,{...data,campaignId:f.get("campaignId"),acknowledgeBelowCost:f.get("acknowledgeBelowCost")==="yes"});

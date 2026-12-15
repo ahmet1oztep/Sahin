@@ -2,6 +2,7 @@
 import { existsSync,mkdirSync,readFileSync,writeFileSync } from "node:fs";
 import { resolve,dirname } from "node:path";
 import { randomBytes } from "node:crypto";
+import { lockRuntime,maintenanceWizard } from "./maintenance.mjs";
 import { startBackupLoop } from "./backup.mjs";
 import { setupWizard } from "./setup.mjs";
 import { openDatabase } from "./database.mjs";
@@ -20,15 +21,18 @@ if(!existsSync(configPath)&&process.argv.includes("--demo")){
  writeFileSync(configPath,JSON.stringify(config,null,2),{flag:"wx",mode:0o600});
 }
 const config=JSON.parse(readFileSync(configPath,"utf8"));
+const unlock=lockRuntime(dir);
+if(process.argv.includes("--maintenance")){try{await maintenanceWizard(kind,dir,config);}finally{unlock();}process.exit(0);}
+if(config.recoveryPending)throw Error("RECOVERY_PENDING");
 const db=openDatabase(resolve(dir,kind+".sqlite"),kind);
 if(process.argv.includes("--demo")&&kind==="local"&&config.storeId==="demo"&&!db.prepare("SELECT id FROM stores WHERE id='demo'").get()){
  db.exec(`BEGIN;INSERT INTO stores(id,name) VALUES('demo','Demo Markt');INSERT INTO staff(id,role) VALUES('manager','manager'),('warehouse','warehouse'),('cashier','cashier');INSERT INTO staff_stores VALUES('manager','demo'),('warehouse','demo'),('cashier','demo');INSERT INTO pos_sources VALUES('demo','demo-pos','shelf_only',1);COMMIT;`);
 }
 if(process.argv.includes("--demo")&&kind==="central"&&Object.hasOwn(config.storeKeyEnvs??{},"demo"))db.prepare("INSERT OR IGNORE INTO central_stores(id,timezone) VALUES('demo','Europe/Berlin')").run();
 const server=kind==="local"?localServer(db,config):centralServer(db,config);
-if(process.argv.includes("--check")){server.close();db.close();console.log("SAHIN_CHECK_OK");process.exit(0);}
+if(process.argv.includes("--check")){server.close();db.close();unlock();console.log("SAHIN_CHECK_OK");process.exit(0);}
 const stop=kind==="local"?startTransferLoop(db,config):()=>{};
 const stopBackup=startBackupLoop(db,config,kind);
 server.listen(config.port,config.host,()=>console.log("Sahin "+kind+" listening on "+config.host+":"+config.port));
-const shutdown=()=>{stop();stopBackup();server.close(()=>{db.close();process.exit(0);});};
+const shutdown=()=>{stop();stopBackup();server.close(()=>{db.close();unlock();process.exit(0);});};
 process.on("SIGINT",shutdown);process.on("SIGTERM",shutdown);

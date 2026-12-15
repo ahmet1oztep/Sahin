@@ -100,3 +100,28 @@ test("master data maintenance is role-gated and backed up as consistent SQLite",
   const copy=new DatabaseSync(b.path,{readOnly:true});try{assert.equal(copy.prepare("SELECT name FROM suppliers").get().name,"Supplier");}finally{copy.close();}
  }finally{db.close();rmSync(dir,{recursive:true,force:true});}
 });
+
+test("offline maintenance protects runtime lock, rotates staff credential, restores into recovery quarantine",async()=>{
+ const {provision}=await import("../apps/runtime/setup.mjs"),{lockRuntime,staffMaintenance,restoreOffline,inspectInstall}=await import("../apps/runtime/maintenance.mjs"),{dailyBackup}=await import("../apps/runtime/backup.mjs"),{openDatabase}=await import("../apps/runtime/database.mjs");
+ const {mkdtempSync,readFileSync,rmSync}=await import("node:fs"),{tmpdir}=await import("node:os"),{join}=await import("node:path");
+ const root=mkdtempSync(join(tmpdir(),"sahin-maint-")),dir=join(root,"local");
+ try{
+  provision("local",dir,{store:{id:"actual",name:"Actual"},staff:[{id:"w",role:"warehouse"}]});
+  const unlock=lockRuntime(dir);assert.throws(()=>lockRuntime(dir),/RUNTIME_RUNNING/);
+  let cfg=JSON.parse(readFileSync(join(dir,"config.json"),"utf8")),db=openDatabase(join(dir,"local.sqlite"),"local");
+  try{
+   const ownerToken=cfg.credentials.find(c=>c.actorId==="owner").token;
+   const input={ownerId:"owner",ownerToken,action:"rotate",actorId:"w"};
+   assert.throws(()=>staffMaintenance(db,dir,cfg,{...input,ownerToken:"wrong"}),/FORBIDDEN/);
+   const result=staffMaintenance(db,dir,cfg,input);assert.notEqual(result.token,cfg.credentials.find(c=>c.actorId==="w").token);
+   cfg=JSON.parse(readFileSync(join(dir,"config.json"),"utf8"));assert.equal(result.token,cfg.credentials.find(c=>c.actorId==="w").token);
+   assert.equal(inspectInstall(db,"local",cfg).database,true);
+   dailyBackup(db,cfg.backupDir,"local",new Date("2026-12-15T12:00:00Z"));
+   db.exec("INSERT INTO suppliers VALUES('new','New')");
+  }finally{db.close();}
+  const r=restoreOffline("local",dir,cfg,"local-2026-12-15.sqlite");assert.equal(r.recoveryPending,true);
+  assert.equal(JSON.parse(readFileSync(join(dir,"config.json"),"utf8")).recoveryPending,true);
+  db=openDatabase(join(dir,"local.sqlite"),"local");try{assert.equal(db.prepare("SELECT COUNT(*) n FROM suppliers").get().n,0);}finally{db.close();}
+  unlock();
+ }finally{rmSync(root,{recursive:true,force:true});}
+});
