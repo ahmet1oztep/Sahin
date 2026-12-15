@@ -5,12 +5,12 @@ import worker from "../apps/preview/worker.mjs";
 const f=o=>new URLSearchParams(o);
 test("warehouse preview uses existing barcode, count and receipt plans without mutation",()=>{
  const before=JSON.stringify(demoLots);
- assert.equal(warehousePreview(f({action:"scan",barcode:"4000000000018"})).match.status,"matched");
+ assert.equal(warehousePreview(f({action:"scan",barcode:"4000000000013"})).match.status,"matched");
  assert.equal(warehousePreview(f({action:"scan",barcode:"4000000000019"})).scan.kind,"invalid");
  assert.equal(warehousePreview(f({action:"count",lot:"A-2601",quantity:"20"})).requiresApproval,true);
  assert.equal(warehousePreview(f({action:"count",lot:"A-2601",quantity:"24"})).requiresApproval,false);
  assert.ok(warehousePreview(f({action:"count",lot:"A-2601",quantity:""})).error);
- const receipt={action:"receipt",barcode:"4000000000018",quantity:"24",batch:"DEMO-B1",date:"2026-12-24",confirmed:"yes"};
+ const receipt={action:"receipt",barcode:"4000000000013",quantity:"24",batch:"DEMO-B1",date:"2026-12-24",confirmed:"yes"};
  assert.equal(warehousePreview(f(receipt)).status,"ready");
  assert.equal(warehousePreview(f({...receipt,quantity:"20"})).status,"awaiting_approval");
  assert.equal(warehousePreview(f({...receipt,date:"2026-12-14"})).status,"blocked");
