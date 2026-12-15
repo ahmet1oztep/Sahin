@@ -1,0 +1,32 @@
+// Derive live tasks; do not mark stock safe merely by checking a box.
+import { transaction,actorFromDb,requireClock,businessDay } from "./db-helpers.mjs";
+import { requirePermission } from "../domain/permissions.mjs";
+import { buildWarehouseTasks } from "../domain/warehouse-tasks.mjs";
+function tasksFor(db,{actorId,storeId,at}){
+ requireClock(at);
+ const actor=actorFromDb(db,actorId);requirePermission(actor,"stock.read",storeId);
+ const store=db.prepare("SELECT timezone FROM stores WHERE id=?").get(storeId);
+ if(!store)throw Error("STORE_NOT_FOUND");
+ const asOf=businessDay(at,store.timezone);
+ const lots=db.prepare("SELECT l.*,COALESCE(a.qty,0) allocated FROM stock_lot_snapshot l LEFT JOIN (SELECT lot_id,SUM(qty) qty FROM lot_locations GROUP BY lot_id) a ON a.lot_id=l.id WHERE l.store_id=? AND l.qty>0").all(storeId).map(l=>({id:l.id,qty:l.qty,heldQty:l.held_qty,dateKind:l.date_kind,expiryDate:l.expiry_date,unallocated:l.qty-l.held_qty-l.allocated}));
+ const receipts=db.prepare("SELECT r.id,COUNT(*) pending FROM receipts r JOIN receipt_lines l ON l.receipt_id=r.id WHERE r.store_id=? AND r.status IN('draft','review') AND l.status NOT IN('accepted','rejected') GROUP BY r.id").all(storeId);
+ const shortages=db.prepare("SELECT s.line_id,s.remaining_qty FROM open_receipt_shortages s JOIN receipt_lines l ON l.id=s.line_id JOIN receipts r ON r.id=l.receipt_id WHERE r.store_id=? AND s.remaining_qty>0").all(storeId);
+ const counts=db.prepare("SELECT c.id,c.physical_qty,c.recorded_qty FROM stock_counts c JOIN count_evidence e ON e.count_id=c.id JOIN lots l ON l.id=c.lot_id LEFT JOIN count_decisions d ON d.count_id=c.id WHERE l.store_id=? AND d.count_id IS NULL").all(storeId);
+ const acknowledged=new Set(db.prepare("SELECT task_key FROM warehouse_task_acknowledgements WHERE store_id=? AND business_date=?").all(storeId,asOf).map(r=>r.task_key));
+ const tasks=buildWarehouseTasks({lots,receipts,shortages,counts,asOf}).map(t=>({...t,acknowledged:acknowledged.has(t.key)}));
+ return {asOf,tasks};
+}
+export function dailyTasks(db,request){
+ // A consistent read snapshot prevents discrepancies across multiple queries.
+ return transaction(db,()=>tasksFor(db,request));
+}
+export function acknowledgeTask(db,request){
+ return transaction(db,()=>{
+  const {storeId,actorId,at,taskKey}=request;
+  requirePermission(actorFromDb(db,actorId),"stock.count",storeId);
+  const {asOf,tasks}=tasksFor(db,request);
+  if(!tasks.some(t=>t.key===taskKey))throw Error("TASK_NOT_CURRENT");
+  const r=db.prepare("INSERT INTO warehouse_task_acknowledgements VALUES(?,?,?,?,?) ON CONFLICT DO NOTHING").run(storeId,asOf,taskKey,actorId,at);
+  return {acknowledged:true,replayed:r.changes===0};
+ });
+}

@@ -8,5 +8,6 @@
   "hold-schema.sql",
   "observation-schema.sql",
   "receipt-followup-schema.sql",
-  "count-schema.sql"
+  "count-schema.sql",
+  "task-schema.sql"
 ]
