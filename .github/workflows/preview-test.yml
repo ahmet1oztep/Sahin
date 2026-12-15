@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [develop]
-    paths: ['apps/preview/**', 'tests/**', '.github/workflows/preview-test.yml', 'packages/storage/**', 'packages/integration/**', 'packages/domain/**']
+    paths: ['apps/preview/**', 'tests/**', '.github/workflows/preview-test.yml', 'packages/storage/**', 'packages/integration/**', 'packages/domain/**', 'packages/core/**', 'scripts/**']
 permissions:
   contents: read
 jobs:
@@ -15,6 +15,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - run: node scripts/check-architecture.mjs
       - run: node --test tests/*.test.mjs
       - run: python tests/governance_schema_test.py
       - run: python tests/warehouse_schema_test.py

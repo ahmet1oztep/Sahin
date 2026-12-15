@@ -1,16 +1,15 @@
 // Decision support / Karar desteği / Entscheidungshilfe.
 import {demandRate} from "./management.mjs";
-const round=n=>Math.round(n*100)/100;
-const count=(v,name)=>{if(!Number.isSafeInteger(v)||v<0)throw Error("Invalid "+name);return v;};
-const sum=(rows,key)=>rows.reduce((n,r)=>n+count(r[key],key),0);
-const dateNumber=s=>{if(typeof s!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(s))throw Error("Invalid date");const n=Date.parse(s+"T00:00:00Z");if(!Number.isFinite(n)||new Date(n).toISOString().slice(0,10)!==s)throw Error("Invalid date");return n/86400000;};
-const iso=n=>new Date(n*86400000).toISOString().slice(0,10);
+import { round2 as round, requireQuantity as count } from "../core/quantity.mjs";
+import { requireDay as dateNumber, dayIso as iso } from "../core/calendar.mjs";
+import { discountedCents, netCents } from "../core/money.mjs";
+const sum = (rows,key) => rows.reduce((n,r) => n+count(r[key],key),0);
 export function priceAndMargin({priceCents,costCents=null,vatBasisPoints=null,discountPercent=0}){
  count(priceCents,"price");if(!Number.isFinite(discountPercent)||discountPercent<0||discountPercent>100)throw Error("Invalid discount");
- const discountedPriceCents=Math.round(priceCents*(100-discountPercent)/100);
+ const discountedPriceCents=discountedCents(priceCents,discountPercent);
  if(costCents===null||vatBasisPoints===null)return {priceCents,discountedPriceCents,netRevenueCents:null,grossProfitCents:null,marginPercent:null,belowCost:null};
  count(costCents,"net cost");count(vatBasisPoints,"VAT");
- const netRevenueCents=Math.round(discountedPriceCents*10000/(10000+vatBasisPoints));
+ const netRevenueCents=netCents(discountedPriceCents,vatBasisPoints);
  const grossProfitCents=netRevenueCents-costCents;
  return {priceCents,discountedPriceCents,netRevenueCents,grossProfitCents,marginPercent:netRevenueCents?round(100*grossProfitCents/netRevenueCents):null,belowCost:grossProfitCents<0};
 }

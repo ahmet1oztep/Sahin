@@ -2,8 +2,8 @@
 import {requirePermission} from "./permissions.mjs";
 import {decodeScan,gtinKey,catalogCode} from "./barcode.mjs";
 import {finding} from "./incidents.mjs";
-const positive=n=>Number.isSafeInteger(n)&&n>0;
-const day=s=>{if(typeof s!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(s))return null;const n=Date.parse(s+"T00:00:00Z");return Number.isFinite(n)&&new Date(n).toISOString().slice(0,10)===s?n/86400000:null;};
+import { calendarDay as day } from "../core/calendar.mjs";
+import { positiveInteger as positive } from "../core/quantity.mjs";
 export function validateReceiptLine({actor,storeId,expected,observed,asOf,policy={minShelfDays:3,quantityFactor:3,priceFactor:2}}){
  requirePermission(actor,"stock.receive",storeId);if(day(asOf)===null||!expected?.productId||!observed)throw Error("INVALID_INPUT");
  if(!Number.isSafeInteger(policy.minShelfDays)||policy.minShelfDays<0||!Number.isFinite(policy.quantityFactor)||policy.quantityFactor<1||!Number.isFinite(policy.priceFactor)||policy.priceFactor<1)throw Error("INVALID_POLICY");

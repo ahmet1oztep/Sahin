@@ -27,3 +27,16 @@ test("explicit internal catalog code can be received",()=>{
  const r=planReceipt({...input,expected:{...expected,barcodeKind:"internal",internalCode:"LOCAL-1",dateKind:"NONE"},observed:{...observed,barcode:"LOCAL-1",quantity:12,countedUnits:12,expiryDate:null}});
  assert.equal(r.status,"ready");
 });
+
+import { managementReport } from "../packages/domain/management.mjs";
+import { proposeCampaign, approveCampaign, publishCampaign } from "../packages/domain/campaigns.mjs";
+test("date-free stock is available, unknown date is review",()=>{
+ const [r]=managementReport({products:[{id:"p",priceCents:100}],lots:[{id:"l",productId:"p",qty:12,dateKind:"NONE",expiryDate:null},{id:"x",productId:"p",qty:3,dateKind:"UNKNOWN",expiryDate:null}],history:[],asOf:input.asOf});
+ assert.equal(r.available,12);assert.equal(r.review,3);
+});
+test("changed acquisition cost invalidates campaign approval",()=>{
+ const lot={id:"l",storeId:"s",qty:10,dateKind:"USE",expiryDate:"2026-12-22"};
+ const p=proposeCampaign({id:"c",actor:manager,storeId:"s",lot,asOf:input.asOf,percent:30,basePriceCents:200,netCostCents:80,vatBasisPoints:700});
+ const a=approveCampaign({actor:manager,campaign:p});
+ assert.throws(()=>publishCampaign({actor:manager,campaign:a,lot,asOf:input.asOf,currentPriceCents:200,netCostCents:130,vatBasisPoints:700,policy:{mode:"manual",maxAutoDiscount:30,allowBelowCost:true}}),/COST_CHANGED/);
+});
