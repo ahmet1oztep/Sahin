@@ -54,6 +54,8 @@ export function warehouseOperation(db,request){
     const l=db.prepare("SELECT * FROM receipt_lines WHERE id=? AND lot_id=? AND status='accepted'").get(receiptLineId,lotId);
     const returned=db.prepare("SELECT COALESCE(SUM(qty),0) n FROM warehouse_operations WHERE receipt_line_id=? AND kind='supplier_return'").get(receiptLineId).n;
     if(!l||returned+quantity>l.received_qty)throw Error("RETURN_EXCEEDS_RECEIPT");
+    const suppliers=db.prepare("SELECT DISTINCT r.supplier_id FROM receipt_lines l JOIN receipts r ON r.id=l.receipt_id WHERE l.lot_id=? AND l.status='accepted'").all(lotId);
+    if(suppliers.length!==1)throw Error("SUPPLIER_PROVENANCE_REVIEW");
    }
    adjustLocation(db,lotId,from,-quantity);
    eventId="warehouse:"+id;

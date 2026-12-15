@@ -66,3 +66,26 @@ test("review evidence is durable, revisions invalidate old approvals",()=>{
  assert.equal(db.prepare("SELECT qty FROM lots").get().qty,9);
  }finally{db.close();}
 });
+
+import { splitReceiptLine, settleShortage, listShortages } from "../packages/storage/receipt-followup.mjs";
+test("partition into two lots and settle a later shortage; cost evidence propagates",()=>{
+ const {db,at}=fixture();try{
+  db.exec("UPDATE receiving_profiles SET vat_basis_points=700 WHERE product_id='p'");
+  const make=(ref,quantity)=>createReceiptDraft(db,{actorId:"w",storeId:"s",supplierId:"sup",externalRef:ref,lines:[{productId:"p",quantity}],at}).receiptId;
+  const receiptId=make("split",12),lineId=receiptSummary(db,{actorId:"w",receiptId}).lines[0].id;
+  assert.throws(()=>splitReceiptLine(db,{actorId:"w",receiptId,lineId,receiptVersion:1,lineVersion:1,quantities:[5,5],at}),/INVALID_SPLIT/);
+  const split=splitReceiptLine(db,{actorId:"w",receiptId,lineId,receiptVersion:1,lineVersion:1,quantities:[5,7],at});
+  const req={actorId:"w",receiptId,lineId,receiptVersion:2,lineVersion:2,at,observed:{barcode:"4006381333931",unit:"each",quantity:5,batchCode:"A",expiryDate:"2026-12-22",dateConfirmed:true,netCostCents:100}};
+  assert.equal(postReceiptLine(db,req).status,"posted");
+  const other={...req,lineId:split.lineIds[1],lineVersion:1,observed:{...req.observed,quantity:5,batchCode:"B",expiryDate:"2026-12-23"}};
+  postReceiptLine(db,other);const a=approveReceiptLine(db,{...other,actorId:"m"});postReceiptLine(db,{...other,approvalId:a.approvalId});
+  assert.equal(listShortages(db,{actorId:"m",storeId:"s"})[0].remaining_qty,2);
+  assert.equal(db.prepare("SELECT COUNT(*) n FROM lot_costs WHERE net_cost_cents=100").get().n,2);
+  const follow=make("follow",2),next=receiptSummary(db,{actorId:"w",receiptId:follow}).lines[0].id;
+  postReceiptLine(db,{...req,receiptId:follow,lineId:next,receiptVersion:1,lineVersion:1,observed:{...req.observed,quantity:2,batchCode:"C"}});
+  const settle={actorId:"m",shortageLineId:split.lineIds[1],newLineId:next,quantity:2,at};
+  settleShortage(db,settle);assert.equal(settleShortage(db,settle).replayed,true);
+  assert.equal(listShortages(db,{actorId:"m",storeId:"s"}).length,0);
+  assert.equal(db.prepare("SELECT SUM(qty) n FROM lots").get().n,12);
+ }finally{db.close();}
+});

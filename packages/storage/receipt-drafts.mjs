@@ -3,6 +3,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { transaction, actorFromDb, writeAudit, outbox, requireClock } from "./db-helpers.mjs";
 import { requirePermission } from "../domain/permissions.mjs";
 import { auditEvent } from "../domain/audit.mjs";
+import { recordShortage } from "./receipt-costs.mjs";
 import { resolveReceiptFindings } from "./receipt-findings.mjs";
 const idOk=s=>typeof s==="string"&&/^[A-Za-z0-9._-]{1,80}$/.test(s);
 const positive=n=>Number.isSafeInteger(n)&&n>0;
@@ -27,11 +28,11 @@ export function createReceiptDraft(db,{actorId,storeId,supplierId,externalRef,li
   const receiptId=randomUUID();
   db.prepare("INSERT INTO receipts(id,store_id,supplier_id,external_ref,status) VALUES(?,?,?,?,'draft')").run(receiptId,storeId,supplierId,ref);
   for(const l of clean){
-   const profile=db.prepare("SELECT p.*,r.date_kind,r.case_gtin,r.units_per_case,r.last_cost_cents FROM products p LEFT JOIN receiving_profiles r ON r.product_id=p.id WHERE p.id=?").get(l.productId);
+   const profile=db.prepare("SELECT p.*,r.date_kind,r.case_gtin,r.units_per_case,r.last_cost_cents,r.vat_basis_points FROM products p LEFT JOIN receiving_profiles r ON r.product_id=p.id WHERE p.id=?").get(l.productId);
    if(!profile||!profile.date_kind)throw Error("PRODUCT_PROFILE_REQUIRED");
    const lineId=randomUUID();
    db.prepare("INSERT INTO receipt_lines(id,receipt_id,product_id,expected_qty,status) VALUES(?,?,?,?,'draft')").run(lineId,receiptId,l.productId,l.quantity);
-   const expected={dateKind:profile.date_kind,barcodeKind:profile.gtin?"gtin":"internal",caseGtin:profile.case_gtin,unitsPerCase:profile.units_per_case,lastCostCents:profile.last_cost_cents};
+   const expected={dateKind:profile.date_kind,barcodeKind:profile.gtin?"gtin":"internal",caseGtin:profile.case_gtin,unitsPerCase:profile.units_per_case,lastCostCents:profile.last_cost_cents,vatBasisPoints:profile.vat_basis_points};
    db.prepare("INSERT INTO receipt_expectations VALUES(?,?,?)").run(lineId,1,JSON.stringify(expected));
   }
   db.prepare("INSERT INTO receipt_documents VALUES(?,?,?,?)").run(receiptId,hash,actor.id,at);
@@ -60,6 +61,7 @@ export function rejectReceiptLine(db,{actorId,receiptId,lineId,receiptVersion,li
   if(!["missing","wrong_product","damage","expired","supplier_refused","other"].includes(reasonCode))throw Error("INVALID_REASON");
   db.prepare("UPDATE receipt_lines SET status='rejected',received_qty=0,version=version+1 WHERE id=?").run(lineId);
   db.prepare("INSERT INTO receipt_rejections VALUES(?,?,?,?)").run(lineId,reasonCode,actor.id,at);
+  recordShortage(db,l,0,at);
   writeAudit(db,auditEvent({id:"reject:"+lineId,actor,action:"receipt.reject",storeId:r.store_id,targetId:receiptId,at,after:{quantity:0,status:"rejected",reasonCode},correlationId:receiptId}));
   resolveReceiptFindings(db,{lineId,actorId:actor.id,at,rejected:true});
   return {status:"rejected"};

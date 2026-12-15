@@ -8,6 +8,7 @@ import { saveReceiptFindings, resolveReceiptFindings } from "./receipt-findings.
 
 import { transaction, actorFromDb, businessDay, writeAudit, outbox } from "./db-helpers.mjs";
 
+import { recordReceiptCost, recordShortage } from "./receipt-costs.mjs";
 import { latestObservation, saveObservation } from "./receipt-observations.mjs";
 
 function context(db, request) {
@@ -108,6 +109,8 @@ export function postReceiptLine(db,request) {
     db.prepare("INSERT INTO stock_events(id,lot_id,kind,delta,created_at) VALUES(?,?,?,?,?)").run(e.id,lot.id,"RECEIPT",e.delta,request.at);
     const updated=db.prepare("UPDATE receipt_lines SET lot_id=?,received_qty=?,status='accepted',stock_event_id=?,version=version+1 WHERE id=? AND version=?").run(lot.id,e.delta,e.id,c.line.id,c.line.version);
     if(updated.changes!==1)throw Error("STALE_VERSION");
+    recordReceiptCost(db,{eventId:e.id,lotId:lot.id,supplierId:c.receipt.supplier_id,netCostCents:input.observed.netCostCents,vatBasisPoints:input.expected.vatBasisPoints});
+    recordShortage(db,c.line,e.delta,request.at);
     db.prepare("INSERT INTO receipt_postings(line_id,event_id,request_hash,observed_json,approval_id,posted_by,posted_at) VALUES(?,?,?,?,?,?,?)").run(c.line.id,e.id,hash,JSON.stringify(input.observed),request.approvalId??null,c.actor.id,request.at);
     writeAudit(db,auditEvent({id:"audit:"+e.id,actor:c.actor,action:"stock.receive",storeId:e.storeId,targetId:lot.id,at:request.at,before:{quantity:lot.qty},after:{quantity:lot.qty+e.delta},correlationId:c.receipt.id}));
     outbox(db,{id:"outbox:"+e.id,storeId:e.storeId,type:"stock.received",targetId:lot.id,payload:{eventId:e.id,lotId:lot.id,delta:e.delta},at:request.at});

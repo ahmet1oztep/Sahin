@@ -53,7 +53,7 @@ CREATE TRIGGER receipt_posting_no_delete BEFORE DELETE ON receipt_postings BEGIN
 CREATE TABLE receiving_profiles(
  product_id TEXT PRIMARY KEY REFERENCES products(id),date_kind TEXT NOT NULL CHECK(date_kind IN('MHD','USE','NONE','UNKNOWN')),
  case_gtin TEXT,units_per_case INTEGER CHECK(units_per_case IS NULL OR (typeof(units_per_case)='integer' AND units_per_case>0)),
- last_cost_cents INTEGER CHECK(last_cost_cents IS NULL OR (typeof(last_cost_cents)='integer' AND last_cost_cents>=0)),
+ last_cost_cents INTEGER CHECK(last_cost_cents IS NULL OR (typeof(last_cost_cents)='integer' AND last_cost_cents>=0)),vat_basis_points INTEGER CHECK(vat_basis_points IS NULL OR (typeof(vat_basis_points)='integer' AND vat_basis_points>=0)),
  CHECK((case_gtin IS NULL)=(units_per_case IS NULL)));
 CREATE TABLE receipt_documents(receipt_id TEXT PRIMARY KEY REFERENCES receipts(id),content_hash TEXT NOT NULL,created_by TEXT NOT NULL REFERENCES staff(id),created_at TEXT NOT NULL);
 CREATE TRIGGER receipt_document_no_update BEFORE UPDATE ON receipt_documents BEGIN SELECT RAISE(ABORT,'immutable document'); END;
@@ -105,3 +105,16 @@ CREATE TABLE receipt_observations(id TEXT PRIMARY KEY,line_id TEXT NOT NULL REFE
 CREATE TRIGGER observation_no_update BEFORE UPDATE ON receipt_observations BEGIN SELECT RAISE(ABORT,'immutable observation'); END;
 CREATE TRIGGER observation_no_delete BEFORE DELETE ON receipt_observations BEGIN SELECT RAISE(ABORT,'immutable observation'); END;
 CREATE TRIGGER approval_observation_scope BEFORE INSERT ON receipt_approvals WHEN NEW.observation_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM receipt_observations o WHERE o.id=NEW.observation_id AND o.line_id=NEW.line_id AND o.receipt_version=NEW.receipt_version AND o.line_version=NEW.line_version AND o.outcome='awaiting_approval' AND o.seq=(SELECT MAX(seq) FROM receipt_observations WHERE line_id=o.line_id)) BEGIN SELECT RAISE(ABORT,'stale observation'); END;
+
+CREATE TABLE receipt_line_splits(parent_line_id TEXT NOT NULL REFERENCES receipt_lines(id),child_line_id TEXT PRIMARY KEY REFERENCES receipt_lines(id),original_qty INTEGER NOT NULL CHECK(original_qty>0),actor_id TEXT NOT NULL REFERENCES staff(id),at_utc TEXT NOT NULL);
+CREATE TRIGGER split_no_update BEFORE UPDATE ON receipt_line_splits BEGIN SELECT RAISE(ABORT,'immutable split'); END;
+CREATE TRIGGER split_no_delete BEFORE DELETE ON receipt_line_splits BEGIN SELECT RAISE(ABORT,'immutable split'); END;
+CREATE TABLE receipt_shortages(line_id TEXT PRIMARY KEY REFERENCES receipt_lines(id),qty INTEGER NOT NULL CHECK(qty>0),created_at TEXT NOT NULL);
+CREATE TABLE shortage_fulfilments(shortage_line_id TEXT NOT NULL REFERENCES receipt_shortages(line_id),new_line_id TEXT PRIMARY KEY REFERENCES receipt_lines(id),qty INTEGER NOT NULL CHECK(qty>0),actor_id TEXT NOT NULL REFERENCES staff(id),at_utc TEXT NOT NULL);
+CREATE TRIGGER shortage_fulfilment_guard BEFORE INSERT ON shortage_fulfilments WHEN NOT EXISTS(SELECT 1 FROM receipt_shortages s JOIN receipt_lines a ON a.id=s.line_id JOIN receipt_lines b ON b.id=NEW.new_line_id JOIN receipts ar ON ar.id=a.receipt_id JOIN receipts br ON br.id=b.receipt_id WHERE s.line_id=NEW.shortage_line_id AND a.product_id=b.product_id AND ar.store_id=br.store_id AND ar.supplier_id=br.supplier_id AND a.receipt_id!=b.receipt_id AND b.status='accepted' AND b.received_qty>=NEW.qty AND s.qty>=NEW.qty+COALESCE((SELECT SUM(qty) FROM shortage_fulfilments WHERE shortage_line_id=s.line_id),0)) BEGIN SELECT RAISE(ABORT,'invalid shortage fulfilment'); END;
+CREATE TRIGGER fulfilment_no_update BEFORE UPDATE ON shortage_fulfilments BEGIN SELECT RAISE(ABORT,'immutable fulfilment'); END;
+CREATE TRIGGER fulfilment_no_delete BEFORE DELETE ON shortage_fulfilments BEGIN SELECT RAISE(ABORT,'immutable fulfilment'); END;
+CREATE VIEW open_receipt_shortages AS SELECT s.line_id,s.qty,s.qty-COALESCE((SELECT SUM(qty) FROM shortage_fulfilments WHERE shortage_line_id=s.line_id),0) AS remaining_qty FROM receipt_shortages s;
+CREATE TABLE receipt_cost_evidence(event_id TEXT PRIMARY KEY REFERENCES stock_events(id),net_cost_cents INTEGER CHECK(net_cost_cents>=0),vat_basis_points INTEGER CHECK(vat_basis_points>=0),supplier_id TEXT NOT NULL REFERENCES suppliers(id));
+CREATE TRIGGER receipt_cost_no_update BEFORE UPDATE ON receipt_cost_evidence BEGIN SELECT RAISE(ABORT,'immutable cost'); END;
+CREATE TRIGGER receipt_cost_no_delete BEFORE DELETE ON receipt_cost_evidence BEGIN SELECT RAISE(ABORT,'immutable cost'); END;
