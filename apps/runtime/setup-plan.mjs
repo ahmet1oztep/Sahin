@@ -1,0 +1,15 @@
+// GUI and CLI share the same validation and atomic provisioning engine.
+// This adapter accepts paths, not embedded private key material. Never logs the plan.
+import { provision, readTsv, columns } from "./setup.mjs";
+
+export function provisionFromInstaller(kind, dir, input) {
+  if (!input || typeof input !== "object" || Array.isArray(input)) throw Error("INVALID_PLAN");
+  const { masterFiles = {}, ...plan } = input;
+  if (kind === "local") {
+    for (const key of Object.keys(columns)) {
+      if (masterFiles[key] && typeof masterFiles[key] !== "string") throw Error("INVALID_MASTER_PATH");
+      plan[key] = readTsv(masterFiles[key] || "", columns[key]);
+    }
+  }
+  return provision(kind, dir, plan);
+}
