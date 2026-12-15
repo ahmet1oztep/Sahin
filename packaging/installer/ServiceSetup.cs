@@ -26,6 +26,8 @@ internal static class ServiceSetup {
     [DllImport("advapi32.dll",SetLastError=true,CharSet=CharSet.Unicode)]
     static extern bool ChangeServiceConfig2(IntPtr service,uint level,ref SidInfo info);
     [DllImport("advapi32.dll",SetLastError=true,CharSet=CharSet.Unicode)]
+    internal static extern bool ChangeServiceConfig(IntPtr service,uint type,uint start,uint error,string binary,string group,IntPtr tag,string dependencies,string account,string password,string displayName);
+    [DllImport("advapi32.dll",SetLastError=true,CharSet=CharSet.Unicode)]
     static extern IntPtr OpenService(IntPtr manager,string name,uint access);
     static readonly SecurityIdentifier Admin=new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid,null);
     static readonly SecurityIdentifier SystemSid=new SecurityIdentifier(WellKnownSidType.LocalSystemSid,null);
@@ -75,6 +77,31 @@ internal static class ServiceSetup {
         if(c.TryGetValue("storeKeyEnvs",out value)&&value is Dictionary<string,object>&&((Dictionary<string,object>)value).ContainsKey("demo"))throw new IOException("SERVICE_DEMO_REFUSED");
         if(c.TryGetValue("recoveryPending",out value)&&value is bool&&(bool)value)throw new IOException("RECOVERY_PENDING");
     }
+    static bool PathMissing(string path) {
+        try { File.GetAttributes(path); return false; }
+        catch(FileNotFoundException){return true;}
+        catch(DirectoryNotFoundException){return true;}
+    }
+    static string RegisteredCommand(string name) {
+        using(var key=Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\"+name)){
+            if(key==null)return null;
+            return Convert.ToString(key.GetValue("ImagePath"));
+        }
+    }
+    static void SetServiceCommand(IntPtr handle,string command) {
+        if(!ChangeServiceConfig(handle,uint.MaxValue,uint.MaxValue,uint.MaxValue,command,null,IntPtr.Zero,null,null,null,null))
+            throw Native("SERVICE_PATH_REPAIR_FAILED");
+    }
+    static string StaleLegacyCommand(string target,string role,string registered,string expected) {
+        if(registered==null||String.Equals(registered,expected,StringComparison.OrdinalIgnoreCase))return null;
+        string legacy=InstallFiles.LegacyDestination(role);
+        if(!InstallPaths.UsesExternalData(target)||
+           !String.Equals(registered,UpdateManager.ServiceCommand(legacy,role),StringComparison.OrdinalIgnoreCase)||
+           !PathMissing(Path.Combine(legacy,InstallFiles.Executable(role)))||!PathMissing(Path.Combine(legacy,"data")))
+            throw new IOException("SERVICE_PATH_MISMATCH");
+        PayloadManifest.Read(target,role,true,true);
+        return registered;
+    }
     internal static void Remove(string target,string role){
         using(var existing=UpdateManager.ExistingService(target,role)){
             if(existing==null)return;
@@ -97,29 +124,34 @@ internal static class ServiceSetup {
         if(!Provisioning.ExternalFiles(target).SequenceEqual(approved,StringComparer.OrdinalIgnoreCase))throw new IOException("EXTERNAL_APPROVAL_CHANGED");
         foreach(string path in approved){if(!File.Exists(path))throw new IOException("INPUT_FILE_MISSING");NoReparse(path);}
         string name=UpdateManager.ServiceName(role);
-        bool exists;
-        using(var existing=UpdateManager.ExistingService(target,role)){
-            exists=existing!=null;
+        string expected=UpdateManager.ServiceCommand(target,role),registered=RegisteredCommand(name);
+        string stale=StaleLegacyCommand(target,role,registered,expected);
+        bool exists=registered!=null;
+        using(var existing=exists?new ServiceController(name):null){
             if(exists){
                 VerifyIdentity(name);
-                if(existing.Status==ServiceControllerStatus.Running)return "SERVICE_STARTED";
+                if(stale==null&&existing.Status==ServiceControllerStatus.Running)return "SERVICE_STARTED";
                 if(existing.Status!=ServiceControllerStatus.Stopped)throw new IOException("SERVICE_BUSY");
             }
         }
         if(File.Exists(Path.Combine(InstallPaths.Data(target),"runtime.lock")))throw new IOException("RUNTIME_LOCK_REVIEW");
         IntPtr manager=OpenSCManager(null,null,3),handle=IntPtr.Zero;
         if(manager==IntPtr.Zero)throw Native("SCM_ACCESS_FAILED");
-        bool created=false;
+        bool created=false,repointed=false;
         var previous=new Dictionary<string,FileSecurity>(StringComparer.OrdinalIgnoreCase);
         try {
             if(!exists){
                 handle=CreateService(manager,name,name,0xF01FF,16,2,1,
-                    Provisioning.Quote(Path.Combine(target,InstallFiles.Executable(role)))+" --service",null,IntPtr.Zero,null,Account(name),null);
+                    expected,null,IntPtr.Zero,null,Account(name),null);
                 if(handle==IntPtr.Zero)throw Native("SERVICE_CREATE_FAILED");
                 created=true;
             } else {
                 handle=OpenService(manager,name,0xF01FF);
                 if(handle==IntPtr.Zero)throw Native("SCM_ACCESS_FAILED");
+            }
+            if(stale!=null){
+                if(!String.Equals(RegisteredCommand(name),stale,StringComparison.OrdinalIgnoreCase))throw new IOException("SERVICE_PATH_MISMATCH");
+                SetServiceCommand(handle,expected);repointed=true;
             }
             var info=new SidInfo{type=1};
             if(!ChangeServiceConfig2(handle,5,ref info))throw Native("SERVICE_SID_FAILED");
@@ -154,6 +186,7 @@ internal static class ServiceSetup {
                 }}catch{}
                 if(stopped){
                     if(created&&!DeleteService(handle))throw Native("SERVICE_CLEANUP_FAILED");
+                    if(repointed)SetServiceCommand(handle,stale);
                     foreach(var pair in previous)File.SetAccessControl(pair.Key,pair.Value);
                 } else throw new IOException("SERVICE_CLEANUP_REVIEW");
             }

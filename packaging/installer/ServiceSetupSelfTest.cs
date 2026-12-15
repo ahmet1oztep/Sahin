@@ -9,6 +9,19 @@ internal static class ServiceSetupSelfTest {
     [DllImport("advapi32.dll",SetLastError=true,CharSet=CharSet.Unicode)] static extern IntPtr OpenService(IntPtr a,string b,uint c);
     [DllImport("advapi32.dll",SetLastError=true)] static extern bool DeleteService(IntPtr a);
     [DllImport("advapi32.dll",SetLastError=true)] static extern bool CloseServiceHandle(IntPtr a);
+    static void RegisterOldPath(string name,string role){
+        var manager=OpenSCManager(null,null,1);
+        if(manager==IntPtr.Zero)throw new IOException("TEST_SCM_ACCESS_FAILED");
+        try{
+            var service=OpenService(manager,name,2);
+            if(service==IntPtr.Zero)throw new IOException("TEST_SCM_ACCESS_FAILED");
+            try{
+                var command=UpdateManager.ServiceCommand(InstallFiles.LegacyDestination(role),role);
+                if(!ServiceSetup.ChangeServiceConfig(service,uint.MaxValue,uint.MaxValue,uint.MaxValue,command,null,IntPtr.Zero,null,null,null,null))
+                    throw new IOException("TEST_SCM_PATH_CHANGE_FAILED");
+            }finally{CloseServiceHandle(service);}
+        }finally{CloseServiceHandle(manager);}
+    }
     internal static void Run(string package){
         if(Environment.GetEnvironmentVariable("GITHUB_ACTIONS")!="true")throw new IOException("CI_ONLY");
         foreach(string role in new[]{"local","central"}){
@@ -39,8 +52,10 @@ internal static class ServiceSetupSelfTest {
                 if(ServiceSetup.Health(target,role,"")!="HEALTH_OK")throw new IOException("SCM_HEALTH_TEST_FAILED");
                 ServiceSetup.Run(target,role,new string[0]);
                 UpdateManager.Stop(target,role);
+                RegisterOldPath(name,role);
                 ServiceSetup.Run(target,role,new string[0]);
-                if(ServiceSetup.Health(target,role,"")!="HEALTH_OK"||File.ReadAllText(marker)!="preserved")throw new IOException("SCM_RETRY_TEST_FAILED");
+                if(ServiceSetup.Health(target,role,"")!="HEALTH_OK"||File.ReadAllText(marker)!="preserved")throw new IOException("SCM_PATH_REPAIR_TEST_FAILED");
+                Console.WriteLine("SAHIN_STALE_PATH_REPAIR_OK "+role);
                 UpdateManager.Stop(target,role);
                 if(role=="local"){
                     UpdateManager.Apply(package,target,role,false);

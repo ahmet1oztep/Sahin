@@ -11,6 +11,7 @@ internal static class SetupMessages {
         {"SERVICE_CLEANUP_FAILED",new[]{"Yarım hizmet kaydı kaldı. Verileri silmeyin; yeniden başlatıp onarımı deneyin.","Unvollständiger Diensteintrag. Daten nicht löschen; Neustart und Reparatur versuchen."}},
         {"SERVICE_CLEANUP_REVIEW",new[]{"Hizmet durumu doğrulanamadı. Veriler korunuyor; yönetici kontrolü gerekli.","Dienstzustand nicht bestätigt. Daten bleiben erhalten; Administratorprüfung nötig."}},
         {"SERVICE_IDENTITY_MISMATCH",new[]{"Aynı adlı hizmetin hesabı veya ayarları farklı. Güvenlik nedeniyle değiştirilmedi.","Gleichnamiger Dienst hat andere Kontoeinstellungen. Aus Sicherheitsgründen unverändert."}},
+        {"SERVICE_PATH_REPAIR_FAILED",new[]{"Eski ŞahinMarket hizmetinin yolu güncellenemedi. Windows hata kodunu kontrol edin.","Der alte SahinMarket-Dienstpfad konnte nicht aktualisiert werden. Prüfen Sie den Windows-Fehlercode."}},
         {"SERVICE_PATH_MISMATCH",new[]{"Aynı adlı hizmet başka bir programa bağlı. Değiştirilmedi.","Gleichnamiger Dienst verweist auf ein anderes Programm. Unverändert."}},
         {"SERVICE_BUSY",new[]{"Hizmet başlatılıyor veya durduruluyor. İşlem bitince tekrar deneyin.","Dienst startet oder stoppt. Danach erneut versuchen."}},
         {"SERVICE_EXITED",new[]{"Hizmet başladı ancak sunucu durdu. Windows Olay Görüntüleyicisi ve veri yapılandırması kontrol edilmeli.","Dienst gestartet, Server jedoch beendet. Ereignisanzeige und Datenkonfiguration prüfen."}},

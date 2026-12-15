@@ -8,12 +8,15 @@ using Microsoft.Win32;
 // Schema-changing upgrades require a dedicated migration release; never rewind live data.
 internal static class UpdateManager {
     internal static string ServiceName(string role) {return role=="local"?"SahinMarket":"SahinMerkez";}
+    internal static string ServiceCommand(string target,string role) {
+        return Provisioning.Quote(Path.Combine(target,InstallFiles.Executable(role)))+" --service";
+    }
     internal static ServiceController ExistingService(string target,string role) {
         if(role=="client")return null;
         string name=ServiceName(role);
         using(var key=Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\"+name)) {
             if(key==null)return null;
-            string expected=Provisioning.Quote(Path.Combine(target,InstallFiles.Executable(role)))+" --service";
+            string expected=ServiceCommand(target,role);
             if(!String.Equals(Convert.ToString(key.GetValue("ImagePath")),expected,StringComparison.OrdinalIgnoreCase))
                 throw new IOException("SERVICE_PATH_MISMATCH");
         }

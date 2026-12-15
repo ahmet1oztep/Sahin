@@ -16,10 +16,13 @@ internal static class InstallFiles {
     internal static string Executable(string role) {
         return role == "local" ? "SahinMarket.exe" : role == "central" ? "SahinMerkez.exe" : "Sahin.exe";
     }
-    internal static string Destination(string role) {
+    internal static string LegacyDestination(string role) {
         Source(role);
-        string programFiles=Path.GetDirectoryName(InstallPaths.ProgramRoot);
-        string legacy=Path.Combine(programFiles,role=="local"?"SahinMarket":role=="central"?"SahinMerkez":"SahinDesktop");
+        return Path.Combine(Path.GetDirectoryName(InstallPaths.ProgramRoot),
+            role=="local"?"SahinMarket":role=="central"?"SahinMerkez":"SahinDesktop");
+    }
+    internal static string Destination(string role) {
+        string legacy=LegacyDestination(role);
         if(File.Exists(Path.Combine(legacy,".sahin-install-role"))||File.Exists(Path.Combine(legacy,"data","config.json")))return legacy;
         // A legacy local server replaces its entire code directory during updates.
         if(File.Exists(Path.Combine(InstallPaths.ProgramRoot,".sahin-install-role"))||File.Exists(Path.Combine(InstallPaths.ProgramRoot,"data","config.json")))return legacy;
