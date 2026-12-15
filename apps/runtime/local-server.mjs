@@ -1,11 +1,14 @@
+import { readStockModel } from "../../packages/storage/stock-read-model.mjs";
+import { expiryDiscountSuggestion } from "../../packages/core/expiry-discount.mjs";
+import { requireDay } from "../../packages/core/calendar.mjs";
 import { stockWorkbook } from "../../packages/integration/stock-xlsx.mjs";
 import { archiveWorkbook,sendWorkbook } from "./stock-workbook.mjs";
 import { readFileSync } from "node:fs";
 import { localApp } from "./local-app.mjs";
 // Authenticated role-specific API. No browser-supplied actor, store or trusted clock.
 import { equalSecret,body,reply,serverFor,handleError } from "./http.mjs";
-import { actorFromDb } from "../../packages/storage/db-helpers.mjs";
-import { requirePermission } from "../../packages/domain/permissions.mjs";
+import { actorFromDb,businessDay } from "../../packages/storage/db-helpers.mjs";
+import { requirePermission,can } from "../../packages/domain/permissions.mjs";
 import { exportStockSnapshot } from "../../packages/storage/stock-export-service.mjs";
 import { previewReceiptImport,importReceiptCsv } from "../../packages/storage/receipt-import-service.mjs";
 import { receiptSummary,closeReceipt } from "../../packages/storage/receipt-drafts.mjs";
@@ -74,4 +77,28 @@ export function startTransferLoop(db,config){
   queueStockTransfer(db,r);await deliverLatestStock(db,r,{key,send});
  }catch{console.error("Stock transfer tick failed; inspect local configuration and delivery journal.");}finally{busy=false;}};
  const timer=setInterval(tick,60000);void tick();return ()=>clearInterval(timer);
+}
+
+export function prepareDueCampaigns(db,config,at){
+ // Prepare only new candidates. Never invent a POS checkpoint, approve a loss or confirm a shelf price.
+ const storeId=config.storeId,actorId=config.campaignActorId??config.transfer?.actorId??config.credentials?.find(c=>c.kind==="staff"&&can(actorFromDb(db,c.actorId),"campaign.propose",storeId))?.actorId;
+ if(!actorId)return {prepared:0,skipped:0};
+ const actor=actorFromDb(db,actorId);if(!can(actor,"campaign.propose",storeId))return {prepared:0,skipped:0};
+ const store=db.prepare("SELECT timezone FROM stores WHERE id=?").get(storeId);
+ if(!store)return {prepared:0,skipped:0};
+ const asOf=businessDay(at,store.timezone),model=readStockModel(db,{storeId,asOf,at});
+ if(!model.publicationReady)return {prepared:0,skipped:0};
+ const previous=new Set(db.prepare("SELECT lot_id FROM campaigns WHERE store_id=? AND (status IN('pending','approved','published') OR proposed_on=?)").all(storeId,asOf).map(c=>c.lot_id));
+ let prepared=0,skipped=0;
+ for(const r of model.rows){
+  if(!r.offerEligible||previous.has(r.lotId)||expiryDiscountSuggestion(requireDay(r.expiryDate)-requireDay(asOf),r.checkoutAvailable)===null)continue;
+  if(prepared+skipped>=100)break;
+  try{prepareExpiryCampaign(db,{actorId,storeId,lotId:r.lotId,at});prepared++;}
+  catch(e){if(!["LOT_INELIGIBLE","STOCK_NOT_READY","NO_EFFECTIVE_DISCOUNT","NO_EXPIRY_DISCOUNT"].includes(e.message))throw e;skipped++;}
+ }
+ return {prepared,skipped};
+}
+export function startCampaignLoop(db,config){
+ const tick=()=>{try{prepareDueCampaigns(db,config,new Date().toISOString());}catch{console.error("CAMPAIGN_PREPARATION_FAILED");}};
+ tick();const timer=setInterval(tick,60000);timer.unref();return ()=>clearInterval(timer);
 }

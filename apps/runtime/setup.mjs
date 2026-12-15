@@ -76,7 +76,7 @@ export function provision(kind,dir,plan){
    const s=stores[0],owner=id(plan.ownerId||"owner"),posId=id(plan.posId||"pos-terminal"),sourceId=id(plan.sourceId||"pos-source");
    const staff=[{id:owner,role:"owner"},...(plan.staff??[]),{id:posId,role:"cashier"}];
    if(new Set(staff.map(x=>id(x.id))).size!==staff.length||staff.some(x=>!["owner","manager","warehouse","cashier","auditor"].includes(x.role)))throw Error("INVALID_STAFF");
-   config.storeId=s.id;
+   config.storeId=s.id;config.campaignActorId=owner;
    transaction(db,()=>{
     db.prepare("INSERT INTO stores(id,name,timezone) VALUES(?,?,?)").run(s.id,s.name,s.timezone);
     for(const p of staff){db.prepare("INSERT INTO staff(id,role) VALUES(?,?)").run(p.id,p.role);db.prepare("INSERT INTO staff_stores VALUES(?,?)").run(p.id,s.id);const c={kind:p.id===posId?"pos":"staff",actorId:p.id,token:secret()};if(c.kind==="pos")c.sourceId=sourceId;credentials.push(c);}

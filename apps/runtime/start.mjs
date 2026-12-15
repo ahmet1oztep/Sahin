@@ -7,7 +7,7 @@ import { lockRuntime,maintenanceWizard } from "./maintenance.mjs";
 import { startBackupLoop } from "./backup.mjs";
 import { setupWizard } from "./setup.mjs";
 import { openDatabase } from "./database.mjs";
-import { localServer,startTransferLoop } from "./local-server.mjs";
+import { localServer,startTransferLoop,startCampaignLoop } from "./local-server.mjs";
 import { centralServer } from "./central-server.mjs";
 const kind=process.argv[2],dir=resolve(process.argv[3]??"data");
 if(!["local","central"].includes(kind))throw Error("INVALID_RUNTIME_KIND");
@@ -34,8 +34,9 @@ if(process.argv.includes("--demo")&&kind==="central"&&Object.hasOwn(config.store
 const server=kind==="local"?localServer(db,config):centralServer(db,config);
 if(process.argv.includes("--check")){server.close();db.close();unlock();console.log("SAHIN_CHECK_OK");process.exit(0);}
 const stop=kind==="local"?startTransferLoop(db,config):()=>{};
+const stopCampaign=kind==="local"?startCampaignLoop(db,config):()=>{};
 const stopBackup=startBackupLoop(db,config,kind);
 const stopEmail=kind==="central"?startEmailLoop(db,emailSettings(config)):()=>{};
 server.listen(config.port,config.host,()=>console.log("Sahin "+kind+" listening on "+config.host+":"+config.port));
-const shutdown=()=>{stop();stopBackup();stopEmail();server.close(()=>{db.close();unlock();process.exit(0);});};
+const shutdown=()=>{stop();stopCampaign();stopBackup();stopEmail();server.close(()=>{db.close();unlock();process.exit(0);});};
 process.on("SIGINT",shutdown);process.on("SIGTERM",shutdown);

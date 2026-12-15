@@ -181,3 +181,19 @@ test("native XLSX transfer archives the exact authenticated snapshot and preserv
   assert.equal(ack.archived,true);assert.deepEqual(readFileSync(join(root,"s","2026-12-15.xlsx")),bytes);
  }finally{db.close();rmSync(root,{recursive:true,force:true});}
 });
+
+test("automatic campaign preparation creates only eligible proposals, never fabricates approval or price confirmation",async()=>{
+ const {prepareDueCampaigns}=await import("../apps/runtime/local-server.mjs"),{recordPosCheckpoint}=await import("../packages/storage/pos-integrity.mjs"),{warehouseOperation}=await import("../packages/storage/warehouse-service.mjs");
+ const db=new DatabaseSync(":memory:");loadSchema(db);
+ try{
+  db.exec("INSERT INTO stores(id,name) VALUES('s','Store'); INSERT INTO products(id,gtin,name_de,name_tr,price_cents) VALUES('p','4006381333931','Milch','Süt',200); INSERT INTO staff(id,role) VALUES('m','manager'),('c','cashier'); INSERT INTO staff_stores VALUES('m','s'),('c','s'); INSERT INTO pos_sources VALUES('s','pos','shelf_only',1); INSERT INTO store_locations(store_id,code,kind) VALUES('s','S','shelf'); INSERT INTO lots(id,store_id,product_id,lot_code,date_kind,expiry_date) VALUES('l','s','p','A','USE','2026-12-16'); INSERT INTO stock_events(id,lot_id,kind,delta) VALUES('e','l','RECEIPT',10);");
+  const at="2026-12-15T10:00:00Z",cfg={storeId:"s",campaignActorId:"m"};
+  warehouseOperation(db,{actorId:"m",id:"putaway",lotId:"l",kind:"move",quantity:10,toLocation:"S",reasonCode:"putaway",expectedVersion:2,at});
+  assert.equal(prepareDueCampaigns(db,cfg,at).prepared,0);
+  recordPosCheckpoint(db,{actorId:"c",storeId:"s",sourceId:"pos",id:"cp",throughSequence:0,at});
+  assert.equal(prepareDueCampaigns(db,cfg,at).prepared,1);
+  assert.equal(prepareDueCampaigns(db,cfg,at).prepared,0);
+  assert.equal(db.prepare("SELECT status FROM campaigns").get().status,"pending");
+  assert.equal(db.prepare("SELECT COUNT(*) n FROM campaign_price_confirmations").get().n,0);
+ }finally{db.close();}
+});
