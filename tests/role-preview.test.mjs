@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import worker from "../apps/preview/worker.mjs";
 import {posScan,posSale} from "../apps/preview/pos-view.mjs";
-import {customerExamples} from "../apps/preview/customer-view.mjs";
+import {customerExamples,renderCustomer} from "../apps/preview/customer-view.mjs";
 import {demoLots} from "../apps/preview/warehouse-model.mjs";
 import {offer} from "../apps/preview/domain.mjs";
 test("POS resolves products, requires physical batch and refuses mismatch/restricted/insufficient sales",()=>{
@@ -29,4 +29,23 @@ test("role routes are authenticated, independent defaults, POS POST protected, c
  assert.equal((await worker.fetch(new Request(base+"/pos",{method:"POST",headers,body}),env)).status,403);
  const result=await worker.fetch(new Request(base+"/pos",{method:"POST",headers:{...headers,Origin:base,"Content-Type":"application/x-www-form-urlencoded"},body}),env);assert.match(await result.text(),/Örnek kalan stok: 22/);
  assert.equal((await worker.fetch(new Request(base+"/customer",{method:"POST",headers}),env)).status,405);
+});
+
+test("customer merchandising remains data-derived and searchable in both languages",()=>{
+ const all=customerExamples();assert.ok(all.length);
+ assert.ok(all.every(o=>o.category&&o.kind));
+ const dairy=all.filter(o=>o.category==="dairy");
+ assert.deepEqual(customerExamples("Süt ürünleri"),dairy);
+ assert.deepEqual(customerExamples("Milchprodukte"),dairy);
+ const html=renderCustomer({lang:"tr"});
+ assert.match(html,/class="market-feature"/);
+ assert.match(html,/class="category-nav"/);
+ assert.match(html,/class="price-lockup"/);
+ assert.match(html,/Temsili görsel/);
+ assert.match(html,/Fiyatlar örnektir/);
+ assert.doesNotMatch(html,/class="hero-mark"/);
+ assert.equal((html.match(/class="offer-card"/g)||[]).length,all.length);
+ const hostile=renderCustomer({q:'"><script>alert(1)</script>'});
+ assert.doesNotMatch(hostile,/<script>alert/);
+ assert.match(hostile,/Tüm fırsatlara dön/);
 });
