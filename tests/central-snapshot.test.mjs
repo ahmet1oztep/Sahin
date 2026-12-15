@@ -37,3 +37,20 @@ test("source high-water survives not-ready snapshots",()=>{
  const three=snapshot(3);three.feed.throughSequence=90;assert.throws(()=>send(db,three),/SOURCE_SEQUENCE_REGRESSION/);
  }finally{db.close();}
 });
+
+test("snapshot payload compaction keeps ten recent bodies and all digests",()=>{
+ const db=fixture();try{
+ for(let i=1;i<=12;i++)send(db,snapshot(i));
+ assert.equal(db.prepare("SELECT COUNT(*) n FROM central_snapshots").get().n,12);
+ assert.equal(db.prepare("SELECT COUNT(snapshot_json) n FROM central_snapshots").get().n,10);
+ assert.equal(currentStockSnapshot(db,{storeId:"s",at:later}).snapshot.revision,12);
+ assert.throws(()=>db.exec("UPDATE central_snapshots SET snapshot_json=NULL WHERE revision=12"),/immutable/);
+ }finally{db.close();}
+});
+test("same campaign identity cannot be attached to multiple lots",()=>{
+ const db=fixture();try{
+ const s=snapshot();s.rows[0].offer={campaignId:"same",percent:30,priceCents:140,basePriceCents:200};
+ s.rows.push({...s.rows[0],lotId:"other"});
+ assert.throws(()=>send(db,s),/DUPLICATE_CAMPAIGN/);
+ }finally{db.close();}
+});

@@ -34,3 +34,13 @@ test("transfer survives failed send, retries exact payload and archives daily CS
  assert.equal(currentStockSnapshot(central,{storeId:"s",at:later.at}).ready,false);
  }finally{db.close();central.close();}
 });
+
+test("older superseded payloads are compacted without losing delivery journal",()=>{
+ const db=new DatabaseSync(":memory:");try{
+ loadSchema(db);db.exec("INSERT INTO stores(id,name) VALUES('s','Store'); INSERT INTO staff(id,role) VALUES('m','manager'); INSERT INTO staff_stores VALUES('m','s');");
+ for(let i=0;i<12;i++)queueStockTransfer(db,{actorId:"m",storeId:"s",at:new Date(Date.parse(at)+i*1000).toISOString()});
+ assert.equal(db.prepare("SELECT COUNT(*) n FROM stock_transfers").get().n,12);
+ assert.equal(db.prepare("SELECT COUNT(json) n FROM stock_transfers").get().n,10);
+ assert.equal(db.prepare("SELECT COUNT(*) n FROM stock_transfer_state WHERE state='pending'").get().n,1);
+ }finally{db.close();}
+});

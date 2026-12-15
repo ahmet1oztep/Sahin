@@ -26,6 +26,7 @@ export function acceptStockSnapshot(db,{json,signature},{storeId,key,receivedAt}
    db.prepare("INSERT INTO central_source_highwater VALUES(?,?,?) ON CONFLICT(store_id,source_id) DO UPDATE SET through_seq=excluded.through_seq").run(storeId,s.feed.sourceId,s.feed.throughSequence);
   }
   db.prepare("INSERT INTO central_snapshots VALUES(?,?,?,?,?,?)").run(storeId,s.revision,s.capturedAt,receivedAt,digest,json);
+  db.prepare("UPDATE central_snapshots SET snapshot_json=NULL WHERE store_id=? AND snapshot_json IS NOT NULL AND revision NOT IN(SELECT revision FROM central_snapshots WHERE store_id=? ORDER BY revision DESC LIMIT 10)").run(storeId,storeId);
   return {revision:s.revision,replayed:false};
  });
 }

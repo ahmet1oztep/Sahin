@@ -13,6 +13,8 @@ export function queueStockTransfer(db,r){
   db.prepare("INSERT INTO stock_transfers VALUES(?,?,?,?,?) ON CONFLICT DO NOTHING").run(storeId,revision,e.json,e.sha256,r.at);
   db.prepare("INSERT INTO stock_transfer_state(store_id,revision,state,next_at) VALUES(?,?,'pending',?) ON CONFLICT DO NOTHING").run(storeId,revision,r.at);
   db.prepare("UPDATE stock_transfer_state SET state='superseded' WHERE store_id=? AND revision<? AND state='pending'").run(storeId,revision);
+  // Keep hashes and status for every transfer, but only ten recent full payloads.
+  db.prepare("UPDATE stock_transfers SET json=NULL WHERE store_id=? AND json IS NOT NULL AND revision NOT IN(SELECT revision FROM stock_transfers WHERE store_id=? ORDER BY revision DESC LIMIT 10) AND EXISTS(SELECT 1 FROM stock_transfer_state s WHERE s.store_id=stock_transfers.store_id AND s.revision=stock_transfers.revision AND s.state!='pending')").run(storeId,storeId);
   // Latest captured spreadsheet for the business date, even when publication is blocked.
   db.prepare("INSERT INTO daily_stock_exports VALUES(?,?,?,?,?) ON CONFLICT(store_id,business_date) DO UPDATE SET revision=excluded.revision,csv=excluded.csv,created_at=excluded.created_at WHERE excluded.revision>daily_stock_exports.revision").run(storeId,businessDate,revision,e.csv,r.at);
   return {revision,publicationReady:e.snapshot.publicationReady};

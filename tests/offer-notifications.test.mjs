@@ -42,3 +42,15 @@ test("withdrawal cancels pending messages",()=>{
  assert.equal(db.prepare("SELECT state FROM offer_notifications").get().state,"cancelled");
  }finally{db.close();}
 });
+
+test("newer consent replay advances timestamp and language change does not duplicate campaign",()=>{
+ const db=fixture();try{
+ const r={id:"u",storeId:"s",language:"de",active:true,verifiedOptIn:true,at};
+ setOfferSubscription(db,r);queueOfferNotifications(db,r);
+ setOfferSubscription(db,{...r,at:"2026-12-15T10:00:10Z"});
+ assert.throws(()=>setOfferSubscription(db,{...r,active:false,at:"2026-12-15T10:00:05Z"}),/SUBSCRIPTION_CONFLICT/);
+ setOfferSubscription(db,{...r,language:"tr",at:"2026-12-15T10:00:11Z"});
+ assert.equal(queueOfferNotifications(db,{...r,at:"2026-12-15T10:00:11Z"}).added,0);
+ assert.equal(nextOfferNotification(db,{at:"2026-12-15T10:00:11Z"}).offer.name,"Süt");
+ }finally{db.close();}
+});
