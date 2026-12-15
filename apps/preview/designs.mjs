@@ -3,7 +3,7 @@ export const designs={
  executive:{name:"Executive",tr:"Geniş kartlar ve yönetici özeti",de:"Große Karten und Managementübersicht"},
  compact:{name:"Compact",tr:"Yoğun tablo ve hızlı tarama",de:"Kompakte Tabellen"},
  focus:{name:"Focus",tr:"Öncelikli görevler",de:"Priorisierte Aufgaben"},
- industrial:{name:"Industrial",tr:"Operatives kontrol merkezi",de:"Operatives Kontrollzentrum"},
+ industrial:{name:"Industrial",tr:"Operasyon kontrol merkezi",de:"Operatives Kontrollzentrum"},
  classic:{name:"Classic",tr:"Klasik masaüstü düzeni",de:"Klassische Desktopstruktur"}
 };
 export const themes={
@@ -17,11 +17,6 @@ export const themes={
 export function selection(design,theme){return {design:Object.hasOwn(designs,design)?design:"executive",theme:Object.hasOwn(themes,theme)?theme:"obsidian"};}
 export function queryFor(lang,design,theme){return new URLSearchParams({lang,...selection(design,theme)}).toString();}
 export function themeCss(theme){const keys=["bg","surface","accent","text","muted","line","sidebar","button","buttontext","subtle"];return ":root{"+themes[selection(null,theme).theme].colors.map((v,i)=>"--"+keys[i]+":"+v).join(";")+"}";}
-export function chooserHtml(lang,design,theme){
- const de=lang==="de";
- const opts=(items,current,desc)=>Object.entries(items).map(([k,v])=>'<option value="'+k+'" '+(k===current?"selected":"")+'>'+v.name+(desc?" · "+v[lang]:"")+'</option>').join("");
- return '<section class="chooser"><div><strong>'+(de?"Designstudio · Auswahl für Şahin":"Tasarım stüdyosu · Şahin için seçim")+'</strong><p>'+(de?"Layout und Farbschema unabhängig vergleichen · nur Vorschau":"Yerleşim ve renkleri bağımsız karşılaştır · yalnızca önizleme")+'</p><div class="swatches">'+themes[theme].colors.slice(0,5).map(c=>'<i style="background:'+c+'"></i>').join("")+'</div></div><form method="get"><input type="hidden" name="lang" value="'+lang+'"><label>'+(de?"Layout":"Tasarım")+'<select name="design">'+opts(designs,design,true)+'</select></label><label>'+(de?"Farbschema":"Tema")+'<select name="theme">'+opts(themes,theme,false)+'</select></label><button>'+(de?"Anzeigen":"Uygula")+'</button></form></section>';
-}
 export const styles=`
 body{background:var(--bg);color:var(--text);font-size:14px}
 aside{background:var(--sidebar);border-right:1px solid var(--line)}
