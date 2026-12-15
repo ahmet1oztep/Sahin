@@ -326,3 +326,18 @@ test("corrupt original DB requires independent recovery evidence and restores on
   const restored=openDatabase(join(dir,"local.sqlite"),"local");try{assert.equal(restored.prepare("SELECT active FROM staff WHERE id='w'").get().active,0);assert.equal(restored.prepare("SELECT active FROM staff WHERE id='owner'").get().active,1);}finally{restored.close();}
  }finally{rmSync(root,{recursive:true,force:true});}
 });
+
+test("staff task links retain exact batch scope through view and form controls",async()=>{
+ const db=new DatabaseSync(":memory:");loadSchema(db);
+ db.exec("INSERT INTO stores(id,name) VALUES('s','Actual'); INSERT INTO staff(id,role) VALUES('w','warehouse'); INSERT INTO staff_stores VALUES('w','s'); INSERT INTO products(id,gtin,name_de,name_tr,price_cents) VALUES('p','4006381333931','Milch','Süt',200); INSERT INTO lots(id,store_id,product_id,lot_code,date_kind) VALUES('l1','s','p','BATCH-FIRST','NONE'),('l2','s','p','BATCH-SECOND','NONE'); INSERT INTO stock_events(id,lot_id,kind,delta) VALUES('e1','l1','RECEIPT',2),('e2','l2','RECEIPT',3);");
+ const server=localServer(db,{storeId:"s",credentials:[{kind:"staff",actorId:"w",token}]});
+ try{
+  const a=await listen(server),headers={authorization:"Basic "+Buffer.from("w:"+token).toString("base64")};
+  const tasks=await (await fetch(a+"/app?screen=tasks",{headers})).text();
+  assert.match(tasks,/screen=move&amp;lot=l2/);
+  const r=await fetch(a+"/app?screen=move&lot=l2",{headers});assert.equal(r.status,200);
+  const html=await r.text();assert.match(html,/BATCH-SECOND/);assert.doesNotMatch(html,/BATCH-FIRST/);
+  assert.match(html,/screen=move&amp;lot=l2/);assert.match(html,/name="lotId" value="l2"/);
+  assert.match(html,/Tüm partiler/);
+ }finally{await close(server);db.close();}
+});

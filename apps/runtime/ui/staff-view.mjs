@@ -1,3 +1,4 @@
+import { stockScreens, visibleStockRows } from "./stock-focus.mjs";
 import { errorMessage } from "./messages.mjs";
 // Read-only role routing; screen renderers receive trusted context and cannot dispatch writes.
 import { can } from '../../../packages/domain/permissions.mjs';
@@ -16,7 +17,7 @@ import { render as tasks } from './tasks.mjs';
 import { render as master } from './master.mjs';
 import { render as receipts } from './receipts.mjs';
 const screenRenderers={decisions,stock,count:stock,move:stock,hold:stock,disposition,posStatus:pos,campaigns,counts,tasks,master,receipts};
-export function renderApp(db,{actor,storeId,at,lang,screen,q,result,error,design,theme,recoveryPending}){
+export function renderApp(db,{actor,storeId,at,lang,screen,q,lot="",result,error,design,theme,recoveryPending}){
  const de=lang==="de",t=(a,b)=>de?b:a,name=r=>de?r.nameDe:r.nameTr;
  const permission=p=>can(actor,p,storeId),manager=permission("analytics.read"),warehouse=permission("stock.count");
  ({design,theme}=selection(design??(manager?"executive":warehouse?"focus":"compact"),theme??(manager?"obsidian":warehouse?"emerald":"midnight")));
@@ -24,19 +25,26 @@ export function renderApp(db,{actor,storeId,at,lang,screen,q,result,error,design
  const model=readSnapshot(db,()=>readStockModel(db,{storeId,asOf:businessDay(at,store.timezone),at}));
  const screens=[...(manager?["decisions"]:warehouse&&permission("task.read")?["tasks"]:[]),"stock",...(permission("campaign.propose")?["campaigns"]:[]),...(permission("stock.adjust")?["counts"]:[]),...(permission("stock.count")?["count"]:[]),...(permission("stock.move")?["move"]:[]),...(permission("stock.hold")?["hold"]:[]),...(permission("stock.release")?["disposition"]:[]),...(permission("stock.receive")?["receipts"]:[]),...(permission("task.read")&&(manager||!warehouse)?["tasks"]:[]),...(permission("settings.manage")?["master"]:[]),...(permission("analytics.read")||permission("sale.record")?["posStatus"]:[])];
  screen=screens.includes(screen)?screen:screens[0];
+ if(!stockScreens.has(screen))lot="";
  const labels={decisions:t("Bugünkü kararlar","Heutige Entscheidungen"),stock:t("Stok","Bestand"),campaigns:t("Kampanyalar","Aktionen"),counts:t("Sayım onayı","Zählfreigabe"),receipts:t("İrsaliyeler","Lieferscheine"),tasks:t("Görevler","Aufgaben"),count:t("Sayım","Zählung"),move:t("Raf hareketi","Umlagerung"),hold:t("Ayır / bloke et","Sperren"),master:t("Tanımlar","Stammdaten"),disposition:t("Fire / iade","Verlust / Rückgabe"),posStatus:t("Kasa bağlantısı","Kassenanbindung")};
- const url=id=>"/app?"+esc(queryFor(lang,design,theme)+"&screen="+id);
- const form=(action,hidden,fields,label)=>'<form method="post" action="'+url(screen)+'">'+field("action",action)+Object.entries(hidden).map(([k,v])=>field(k,v)).join("")+fields+'<button>'+label+'</button></form>';
+ const url=(id,filter={})=>{
+  const params=new URLSearchParams(queryFor(lang,design,theme));
+  params.set("screen",id);
+  if(filter.lot)params.set("lot",filter.lot);
+  if(filter.q)params.set("q",filter.q);
+  return "/app?"+esc(params.toString());
+ };
+ const form=(action,hidden,fields,label)=>'<form method="post" action="'+url(screen,{q,lot})+'">'+field("action",action)+Object.entries(hidden).map(([k,v])=>field(k,v)).join("")+fields+'<button>'+label+'</button></form>';
  const search='<form method="get" action="/app">'+field("lang",lang)+field("screen",screen)+field("design",design)+field("theme",theme)+'<input type="search" name="q" value="'+esc(q)+'" maxlength="100" placeholder="'+t("Ürün, barkod, parti","Artikel, Barcode, Charge")+'"><button>'+t("Ara","Suchen")+'</button></form>';
- const rows=model.rows.filter(r=>!q||[r.nameDe,r.nameTr,r.gtin,r.internalCode,r.batchCode].some(v=>String(v??"").toLowerCase().includes(q.toLowerCase())));
+ const rows=visibleStockRows(model.rows,{q,lot});
  const empty=t("Kayıt bulunamadı.","Keine Einträge vorhanden.");
  let content="";
- const context={actor,storeId,at,lang,screen,q,result,model,rows,permission,manager,warehouse,de,t,name,form,search,empty,url};
+ const context={actor,storeId,at,lang,screen,q,lot,result,model,rows,permission,manager,warehouse,de,t,name,form,search,empty,url};
  const renderScreen=screenRenderers[screen];
  content=renderScreen(db,context);
  const title=manager?t("Market yönetimi","Warenwirtschaft"):warehouse?t("Depo","Lager"):t("Kasa stok sorgulama","Kassenbestandsabfrage");
  const stat=manager&&screen!=="decisions"?'<div class="stats"><div><small>'+t("Fiziksel stok","Physischer Bestand")+'</small><b>'+model.rows.reduce((n,r)=>n+r.physical,0)+'</b></div><div><small>'+t("POS incelemeleri","POS-Prüfungen")+'</small><b>'+model.pendingPosReviews+'</b></div><div><small>'+t("Yayın güvenilirliği","Publikationsstatus")+'</small><b>'+ (model.publicationReady?t("Hazır","Bereit"):t("Bekliyor","Nicht bereit"))+'</b></div></div>':"";
  const tiles='<nav class="tiles">'+screens.map(id=>'<a class="tile" href="'+url(id)+'" '+(screen===id?'aria-current="true"':'')+'>'+tileIcon(id)+'<span>'+labels[id]+'</span></a>').join("")+'</nav>';
  const status=error?'<p class="notice bad" role="alert">'+esc(errorMessage(error,lang))+' <small>('+esc(error)+')</small></p>':result?'<p class="notice" role="status">'+(result.preview?t("Ön kontrol tamamlandı","Vorprüfung abgeschlossen"):result.status==="blocked"||result.status==="awaiting_approval"?t("İşlem inceleme gerektiriyor","Vorgang erfordert Prüfung"):t("İşlem sonucu","Vorgangsergebnis"))+' · '+esc(result.status??result.countId??result.id??"OK")+'</p>':"";
- return shell({lang,role:manager?"manager":warehouse?"warehouse":"cashier",store:store.name,title,at,controls:{design,theme,screen,q},content:(recoveryPending?'<p class="notice bad">'+t("KURTARMA MODU — Müşteri yayını kapalı; POS ve stok mutabakatı yapın.","WIEDERHERSTELLUNG — Veröffentlichung gesperrt; Kasse und Bestand abgleichen.")+'</p>':"")+stat+tiles+status+'<section class="panel"><h2>'+labels[screen]+'</h2>'+content+'</section>'});
+ return shell({lang,role:manager?"manager":warehouse?"warehouse":"cashier",store:store.name,title,at,controls:{design,theme,screen,q,lot},content:(recoveryPending?'<p class="notice bad">'+t("KURTARMA MODU — Müşteri yayını kapalı; POS ve stok mutabakatı yapın.","WIEDERHERSTELLUNG — Veröffentlichung gesperrt; Kasse und Bestand abgleichen.")+'</p>':"")+stat+tiles+status+'<section class="panel"><h2>'+labels[screen]+'</h2>'+content+'</section>'});
 }

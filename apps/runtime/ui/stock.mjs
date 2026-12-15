@@ -4,7 +4,7 @@ import { esc,money } from "./shell.mjs";
 import { field,select,input,table } from "./forms.mjs";
 import { warehouseStock } from "../../../packages/storage/warehouse-service.mjs";
 export function render(db,ctx){
- const {actor,storeId,at,lang,screen,q,result,model,rows,permission,manager,warehouse,de,t,name,form,search,empty}=ctx;
+ const {actor,storeId,at,lang,screen,q,lot,result,model,rows,permission,manager,warehouse,de,t,name,form,search,empty,url}=ctx;
  let content="";
   const locs=warehouse||manager?db.prepare("SELECT code,kind FROM store_locations WHERE store_id=? AND active=1 ORDER BY code").all(storeId):[];
   const operations=r=>{
@@ -22,7 +22,8 @@ export function render(db,ctx){
    if(screen==="move")return form("warehouse.move",common,from+'<label>'+t("Hedef","Ziel")+select("toLocation",[["",t("Yerleştirilmemiş","Nicht eingelagert")],...locs.map(x=>[x.code,x.code])])+'</label>'+qty+'<label>'+t("Neden","Grund")+select("reasonCode",[["putaway",t("Yerleştirme","Einlagern")],["replenishment",t("Raf tamamlama","Auffüllen")],["relocation",t("Yer değiştirme","Umlagern")]])+'</label>',t("Hareketi kaydet","Bewegung speichern"));
    return form("warehouse.hold",common,from+qty+'<label>'+t("Neden","Grund")+select("reasonCode",[["damage",t("Hasar","Schaden")],["quality",t("Kalite","Qualität")],["recall",t("Geri çağırma","Rückruf")],["date_check",t("Tarih kontrolü","Datumsprüfung")]])+'</label>',t("Bloke et","Sperren"));
   };
-  content=search+table([t("Ürün / parti","Artikel / Charge"),t("Tarih","Datum"),t("Fiziksel / kullanılabilir","Physisch / verfügbar"),t("Fiyat","Preis"),t("İşlem","Aktion")],rows.map(r=>'<tr><td><b>'+esc(name(r))+'</b><br><small>'+esc(r.batchCode)+' · '+esc(r.gtin??r.internalCode)+'</small></td><td>'+esc(r.dateKind)+' '+esc(r.expiryDate)+'</td><td>'+r.physical+' / '+r.available+'<br><small>'+t("Bloke","Gesperrt")+': '+r.held+'</small></td><td>'+money(r.priceCents,lang)+'</td><td>'+operations(r)+'</td></tr>'));
+  const focused=lot?'<p class="notice">'+t("Seçili parti: yalnız bu parti gösteriliyor.","Gewählte Charge: nur diese Charge wird angezeigt.")+' <a class="decision-link" href="'+url(screen)+'">'+t("Tüm partiler","Alle Chargen")+'</a></p>':"";
+  content=focused+search+table([t("Ürün / parti","Artikel / Charge"),t("Tarih","Datum"),t("Fiziksel / kullanılabilir","Physisch / verfügbar"),t("Fiyat","Preis"),t("İşlem","Aktion")],rows.map(r=>'<tr><td><b>'+esc(name(r))+'</b><br><small>'+esc(r.batchCode)+' · '+esc(r.gtin??r.internalCode)+'</small></td><td>'+esc(r.dateKind)+' '+esc(r.expiryDate)+'</td><td>'+r.physical+' / '+r.available+'<br><small>'+t("Bloke","Gesperrt")+': '+r.held+'</small></td><td>'+money(r.priceCents,lang)+'</td><td>'+operations(r)+'</td></tr>'));
   if(!rows.length)content+='<p>'+empty+'</p>';
  return content;
 }
