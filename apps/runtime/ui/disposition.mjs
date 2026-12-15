@@ -4,10 +4,10 @@ import { esc,money } from "./shell.mjs";
 import { field,select,input,table } from "./forms.mjs";
 
 export function render(db,ctx){
- const {actor,storeId,at,lang,screen,q,result,model,rows,permission,manager,warehouse,de,t,name,form,search,empty}=ctx;
+ const {actor,storeId,at,lang,screen,q,lot,result,model,rows,permission,manager,warehouse,de,t,name,form,search,empty,url}=ctx;
  let content="";
-  const holds=db.prepare("SELECT h.*,l.version,l.lot_code,p.name_tr,p.name_de,h.qty-COALESCE((SELECT SUM(r.qty) FROM stock_hold_releases r WHERE r.hold_id=h.id),0) remaining FROM stock_holds h JOIN lots l ON l.id=h.lot_id JOIN products p ON p.id=l.product_id WHERE l.store_id=? ORDER BY h.opened_at").all(storeId).filter(h=>h.remaining>0);
-  content='<p class="muted">'+t("Önce ürünü ayırın. Sonra fiziksel kontrol, fire veya tedarikçiye iade kararını kaydedin.","Ware zuerst sperren. Dann Prüfung, Entsorgung oder Lieferantenretoure buchen.")+'</p>'+table([t("Ürün / parti","Artikel / Charge"),t("Bloke adet / neden","Gesperrt / Grund"),t("Yetkili karar","Entscheidung")],holds.map(h=>{
+  const holds=db.prepare("SELECT h.*,l.version,l.lot_code,p.name_tr,p.name_de,h.qty-COALESCE((SELECT SUM(r.qty) FROM stock_hold_releases r WHERE r.hold_id=h.id),0) remaining FROM stock_holds h JOIN lots l ON l.id=h.lot_id JOIN products p ON p.id=l.product_id WHERE l.store_id=? ORDER BY h.opened_at").all(storeId).filter(h=>h.remaining>0&&(!lot||h.lot_id===lot));
+  content=(lot?'<a class="decision-link" href="'+url(screen)+'">'+t("Tüm bloke kayıtları","Alle Sperren")+'</a>':"")+'<p class="muted">'+t("Önce ürünü ayırın. Sonra fiziksel kontrol, fire veya tedarikçiye iade kararını kaydedin.","Ware zuerst sperren. Dann Prüfung, Entsorgung oder Lieferantenretoure buchen.")+'</p>'+table([t("Ürün / parti","Artikel / Charge"),t("Bloke adet / neden","Gesperrt / Grund"),t("Yetkili karar","Entscheidung")],holds.map(h=>{
    const ids=()=>({id:randomUUID(),lotId:h.lot_id,holdId:h.id,expectedVersion:h.version});
    const qty='<label>'+t("Adet","Menge")+input("quantity","number",'min="1" max="'+h.remaining+'" required')+'</label>';
    const yes='<label>'+t("Fiziksel işlemi doğruladım","Physische Aktion bestätigt")+input("confirmed","checkbox",'value="yes" required')+'</label>';

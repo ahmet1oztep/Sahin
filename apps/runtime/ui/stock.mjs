@@ -1,4 +1,5 @@
 // stock: render one authorized workspace; all writes go through staff-actions.
+import { searchStock } from "./stock-focus.mjs";
 import { randomUUID } from "node:crypto";
 import { esc,money } from "./shell.mjs";
 import { field,select,input,table } from "./forms.mjs";
@@ -23,7 +24,16 @@ export function render(db,ctx){
    return form("warehouse.hold",common,from+qty+'<label>'+t("Neden","Grund")+select("reasonCode",[["damage",t("Hasar","Schaden")],["quality",t("Kalite","Qualität")],["recall",t("Geri çağırma","Rückruf")],["date_check",t("Tarih kontrolü","Datumsprüfung")]])+'</label>',t("Bloke et","Sperren"));
   };
   const focused=lot?'<p class="notice">'+t("Seçili parti: yalnız bu parti gösteriliyor.","Gewählte Charge: nur diese Charge wird angezeigt.")+' <a class="decision-link" href="'+url(screen)+'">'+t("Tüm partiler","Alle Chargen")+'</a></p>':"";
-  content=focused+search+table([t("Ürün / parti","Artikel / Charge"),t("Tarih","Datum"),t("Fiziksel / kullanılabilir","Physisch / verfügbar"),t("Fiyat","Preis"),t("İşlem","Aktion")],rows.map(r=>'<tr><td><b>'+esc(name(r))+'</b><br><small>'+esc(r.batchCode)+' · '+esc(r.gtin??r.internalCode)+'</small></td><td>'+esc(r.dateKind)+' '+esc(r.expiryDate)+'</td><td>'+r.physical+' / '+r.available+'<br><small>'+t("Bloke","Gesperrt")+': '+r.held+'</small></td><td>'+money(r.priceCents,lang)+'</td><td>'+operations(r)+'</td></tr>'));
+  const mutating=["count","move","hold"].includes(screen);
+  const choose=mutating&&rows.length>1&&!lot;
+  const scan=lot?null:searchStock(model.rows,q);
+  const guidance=scan?.kind==="unresolved"
+   ?'<p class="notice bad">'+t("Barkod çözümlenemedi. Etiketi kontrol edin veya ürün adıyla arayın.","Barcode nicht auflösbar. Etikett prüfen oder Artikelnamen suchen.")+'</p>'
+   :choose?'<p class="muted">'+t("İşlem yapacağınız fiziksel partiyi seçin. Barkod tek başına parti kanıtı değildir.","Physische Charge für den Vorgang auswählen. Ein Barcode allein ist kein Chargennachweis.")+'</p>':"";
+  // Only one selected lot gets a write form; browsing is read-only.
+  const action=r=>choose?'<a class="decision-link" href="'+url(screen,{lot:r.lotId})+'">'+t("Bu partiyi aç","Diese Charge öffnen")+'</a>':operations(r);
+  const back=lot&&permission("task.read")?'<a class="decision-link" href="'+url("tasks")+'">'+t("Görevlere dön","Zurück zu Aufgaben")+'</a>':"";
+  content=focused+back+search+guidance+table([t("Ürün / parti","Artikel / Charge"),t("Tarih","Datum"),t("Fiziksel / kullanılabilir","Physisch / verfügbar"),t("Fiyat","Preis"),t("İşlem","Aktion")],rows.map(r=>'<tr><td><b>'+esc(name(r))+'</b><br><small>'+esc(r.batchCode)+' · '+esc(r.gtin??r.internalCode)+'</small></td><td>'+esc(r.dateKind)+' '+esc(r.expiryDate)+'</td><td>'+r.physical+' / '+r.available+'<br><small>'+t("Bloke","Gesperrt")+': '+r.held+'</small></td><td>'+money(r.priceCents,lang)+'</td><td>'+action(r)+'</td></tr>'));
   if(!rows.length)content+='<p>'+empty+'</p>';
  return content;
 }

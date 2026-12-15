@@ -341,3 +341,17 @@ test("staff task links retain exact batch scope through view and form controls",
   assert.match(html,/Tüm partiler/);
  }finally{await close(server);db.close();}
 });
+
+test("real warehouse scan keeps ambiguous EAN read-only until operator chooses a lot",async()=>{
+ const db=new DatabaseSync(":memory:");loadSchema(db);
+ db.exec("INSERT INTO stores(id,name) VALUES('s','Actual'); INSERT INTO staff(id,role) VALUES('w','warehouse'); INSERT INTO staff_stores VALUES('w','s'); INSERT INTO products(id,gtin,name_de,name_tr,price_cents) VALUES('p','4006381333931','Milch','Süt',200); INSERT INTO lots(id,store_id,product_id,lot_code,date_kind,expiry_date) VALUES('l1','s','p','A','USE','2026-12-17'),('l2','s','p','B','USE','2026-12-18'); INSERT INTO stock_events(id,lot_id,kind,delta) VALUES('e1','l1','RECEIPT',2),('e2','l2','RECEIPT',3);");
+ const server=localServer(db,{storeId:"s",credentials:[{kind:"staff",actorId:"w",token}]});
+ try{
+  const a=await listen(server),headers={authorization:"Basic "+Buffer.from("w:"+token).toString("base64")};
+  const query=async(q)=>{const r=await fetch(a+"/app?screen=count&q="+encodeURIComponent(q),{headers});assert.equal(r.status,200);return r.text();};
+  const multiple=await query("04006381333931");assert.match(multiple,/lot=l1/);assert.match(multiple,/lot=l2/);assert.doesNotMatch(multiple,/name="action" value="count.record"/);
+  const exact=await query("(01)04006381333931(10)B(17)261218");assert.match(exact,/name="lotId" value="l2"/);assert.doesNotMatch(exact,/name="lotId" value="l1"/);
+  const invalid=await query("(01)04006381333930");assert.match(invalid,/Barkod çözümlenemedi/);assert.doesNotMatch(invalid,/name="action" value="count.record"/);
+  assert.equal(db.prepare("SELECT COUNT(*) n FROM stock_counts").get().n,0);
+ }finally{await close(server);db.close();}
+});

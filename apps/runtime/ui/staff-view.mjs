@@ -1,4 +1,4 @@
-import { stockScreens, visibleStockRows } from "./stock-focus.mjs";
+import { lotScreens, visibleStockRows } from "./stock-focus.mjs";
 import { errorMessage } from "./messages.mjs";
 // Read-only role routing; screen renderers receive trusted context and cannot dispatch writes.
 import { can } from '../../../packages/domain/permissions.mjs';
@@ -25,7 +25,7 @@ export function renderApp(db,{actor,storeId,at,lang,screen,q,lot="",result,error
  const model=readSnapshot(db,()=>readStockModel(db,{storeId,asOf:businessDay(at,store.timezone),at}));
  const screens=[...(manager?["decisions"]:warehouse&&permission("task.read")?["tasks"]:[]),"stock",...(permission("campaign.propose")?["campaigns"]:[]),...(permission("stock.adjust")?["counts"]:[]),...(permission("stock.count")?["count"]:[]),...(permission("stock.move")?["move"]:[]),...(permission("stock.hold")?["hold"]:[]),...(permission("stock.release")?["disposition"]:[]),...(permission("stock.receive")?["receipts"]:[]),...(permission("task.read")&&(manager||!warehouse)?["tasks"]:[]),...(permission("settings.manage")?["master"]:[]),...(permission("analytics.read")||permission("sale.record")?["posStatus"]:[])];
  screen=screens.includes(screen)?screen:screens[0];
- if(!stockScreens.has(screen))lot="";
+ if(!lotScreens.has(screen))lot="";
  const labels={decisions:t("Bugünkü kararlar","Heutige Entscheidungen"),stock:t("Stok","Bestand"),campaigns:t("Kampanyalar","Aktionen"),counts:t("Sayım onayı","Zählfreigabe"),receipts:t("İrsaliyeler","Lieferscheine"),tasks:t("Görevler","Aufgaben"),count:t("Sayım","Zählung"),move:t("Raf hareketi","Umlagerung"),hold:t("Ayır / bloke et","Sperren"),master:t("Tanımlar","Stammdaten"),disposition:t("Fire / iade","Verlust / Rückgabe"),posStatus:t("Kasa bağlantısı","Kassenanbindung")};
  const url=(id,filter={})=>{
   const params=new URLSearchParams(queryFor(lang,design,theme));
@@ -35,7 +35,7 @@ export function renderApp(db,{actor,storeId,at,lang,screen,q,lot="",result,error
   return "/app?"+esc(params.toString());
  };
  const form=(action,hidden,fields,label)=>'<form method="post" action="'+url(screen,{q,lot})+'">'+field("action",action)+Object.entries(hidden).map(([k,v])=>field(k,v)).join("")+fields+'<button>'+label+'</button></form>';
- const search='<form method="get" action="/app">'+field("lang",lang)+field("screen",screen)+field("design",design)+field("theme",theme)+'<input type="search" name="q" value="'+esc(q)+'" maxlength="100" placeholder="'+t("Ürün, barkod, parti","Artikel, Barcode, Charge")+'"><button>'+t("Ara","Suchen")+'</button></form>';
+ const search='<form method="get" action="/app">'+field("lang",lang)+field("screen",screen)+field("design",design)+field("theme",theme)+'<label class="scan-field"><span>'+t("Barkod okut veya ürün ara","Barcode scannen oder Artikel suchen")+'</span><input type="search" name="q" value="'+esc(q)+'" maxlength="256" autocomplete="off" spellcheck="false" placeholder="'+t("Ürün, barkod, parti","Artikel, Barcode, Charge")+'"></label><button>'+t("Ara","Suchen")+'</button></form>';
  const rows=visibleStockRows(model.rows,{q,lot});
  const empty=t("Kayıt bulunamadı.","Keine Einträge vorhanden.");
  let content="";

@@ -119,3 +119,11 @@ form { max-width:100%; }
 form label { max-width:100%; }
 @media (max-width:440px) { main { padding:8px; } .tiles, body[data-role=manager] .tiles { grid-template-columns:repeat(2,minmax(0,1fr)); } .tile { padding:8px; } .stats div { flex-basis:100%; } .meta { gap:6px; } .decision-list article { flex-wrap:wrap; } .decision-list article div:last-child { align-items:flex-start; text-align:left; } }
 `;
+
+// Scan-first stock entry, with touch-sized targets.
+export const scanStyles = `
+.scan-field { flex:1 1 240px; max-width:480px; font-size:13px; font-weight:600; }
+.scan-field input[type=search] { width:100%; min-height:50px; font-size:17px; }
+.scan-field + button { min-height:50px; min-width:90px; }
+@media(max-width:440px) { .scan-field { max-width:none; } .scan-field + button { width:100%; } }
+`;
