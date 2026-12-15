@@ -124,3 +124,20 @@ test("malformed finalized document retains rejection without raw private payload
  assert.equal(JSON.stringify(rejection).includes("secret"),false);assert.equal(qty(db,"a"),5);
  }finally{db.close();}
 });
+
+import { settleCountedSale } from "../packages/storage/pos-count-settlement.mjs";
+test("confirmed single line already counted is reconciled without another deduction",()=>{
+ const db=fixture();try{
+ const at2="2026-12-15T10:02:00Z";
+ recordCount(db,{id:"cut2",actorId:"w",lotId:"a",scope:"location",location:"S1",physical:1,expectedVersion:2,at:"2026-12-15T10:01:00Z"});
+ decideCount(db,{countId:"cut2",actorId:"m",decision:"approved",reasonCode:"count_difference",at:at2});
+ const input={...req,at:at2,lines:[{...req.lines[0],quantity:2,batchCode:"A"}]};
+ const pending=ingestPosEvent(db,input);assert.equal(pending.reason,"count_cutoff_review");
+ const r={id:"settle1",eventId:pending.eventId,countId:"cut2",actorId:"m",expectedRevision:0,confirmedIncluded:true,at:at2};
+ assert.throws(()=>settleCountedSale(db,{...r,actorId:"c"}),/FORBIDDEN/);
+ assert.equal(settleCountedSale(db,r).status,"reconciled");assert.equal(settleCountedSale(db,r).replayed,true);
+ assert.equal(qty(db,"a"),3);assert.equal(ingestPosEvent(db,input).status,"reconciled");
+ assert.equal(posReviewQueue(db,{actorId:"m",storeId:"s"}).length,0);
+ assert.throws(()=>retryPosReview(db,{id:"again",eventId:pending.eventId,actorId:"m",expectedRevision:1,at:at2}),/STALE_OR_RESOLVED/);
+ }finally{db.close();}
+});
