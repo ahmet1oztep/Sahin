@@ -36,3 +36,5 @@ The shared presentation still imports preview visual tokens; no demo data may en
 
 ## Scan-first stock selection
 `ui/stock-focus.mjs` reuses the GS1 decoder. A recognized EAN compares canonical GTINs; GS1 lot/date metadata narrows the read-only result. Unsupported or checksum-invalid scans do not fall back to broad matching (an exact explicitly configured numeric internal code remains valid). The user selects a batch if multiple results match; no write occurs on scan. Existing stock mutations still enforce role, store, current version and physical evidence. Disposition and campaign views retain exact lot scope; cancelled campaign history is collapsed. UI fields never certify batch truth.
+
+`ui/decision-queue.mjs` derives a presentation-only priority list from the existing manager projection. Stock-feed reliability and safety precede count decisions, then campaign decisions, receiving and shelf tasks. Unreliable data suppresses publication recommendations; the list never changes stock or substitutes for permission checks. Counts are actual pending records, not predicted losses or profit.

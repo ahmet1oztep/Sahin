@@ -127,3 +127,14 @@ export const scanStyles = `
 .scan-field + button { min-height:50px; min-width:90px; }
 @media(max-width:440px) { .scan-field { max-width:none; } .scan-field + button { width:100%; } }
 `;
+
+// Priority queue: short action rows above the financial summary.
+export const priorityStyles = `
+.priority-queue { display:grid; gap:8px; list-style:none; padding:0; margin:0 0 22px; }
+.priority-queue li { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:12px 14px; border:1px solid var(--line); border-inline-start:4px solid var(--accent); background:var(--surface); border-radius:9px; }
+.priority-queue li.priority-critical { border-inline-start-color:#ef8d88; }
+.priority-queue li.priority-routine { border-inline-start-color:var(--muted); }
+.priority-queue li div { display:grid; gap:5px; min-width:0; }
+.priority-queue a { flex-shrink:0; }
+@media(max-width:440px) { .priority-queue li { padding:10px; } }
+`;

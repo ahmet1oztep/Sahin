@@ -1,5 +1,6 @@
 // Manager landing page: decisions first, detail only when requested.
 import { managerDecisions } from "../../../packages/storage/manager-decisions.mjs";
+import { renderPriorityQueue } from "./decision-queue.mjs";
 import { esc,money } from "./shell.mjs";
 export function render(db,{actor,storeId,at,lang,t,name,permission,url}){
  const d=managerDecisions(db,{actorId:actor.id,storeId,at}),s=d.summary;
@@ -8,7 +9,7 @@ export function render(db,{actor,storeId,at,lang,t,name,permission,url}){
  const card=(title,value,detail,action="")=>'<article class="decision-card"><small>'+title+'</small><strong>'+value+'</strong><p>'+detail+'</p>'+action+'</article>';
  const warning=!d.ready?'<p class="notice bad">'+t("Kasa verisi doğrulanmadı. Yeni teklifler güvenle yayınlanamaz.","Kassendaten nicht bestätigt. Neue Angebote können nicht sicher veröffentlicht werden.")+' '+link("posStatus",t("Bağlantıyı incele","Kassenanbindung prüfen"))+'</p>':"";
  const riskLabel=t("Tarihi geçmiş veya 2 gün içinde tarihli stok","Abgelaufener oder binnen 2 Tagen datierter Bestand");
- let html=warning+'<div class="decision-grid">'+
+ let html=warning+'<h3>'+t("Önce yapılacaklar","Zuerst erledigen")+'</h3>'+renderPriorityQueue(d,{t,permission,url})+'<h3>'+t("Bugünün özeti","Tagesübersicht")+'</h3><div class="decision-grid">'+
  card(riskLabel,s.units+' '+t("adet","Stück"),t("Bilinen net alış maliyeti: ","Bekannter Netto-Einkaufswert: ")+fmt(s.knownCostCents)+(s.unknownCostUnits?' · '+s.unknownCostUnits+' '+t("adet maliyeti bilinmiyor","Stück ohne Kostenangabe"):""),permission("task.read")?link("tasks",t("Kontrol edilecek ürünler","Aufgaben ansehen")):"")+
  card(t("İndirimli satış üst sınırı","Maximaler Angebotsumsatz"),d.ready?fmt(s.suggestedGrossCents):"—",t("Uygun adetlerin tamamı satılırsa; tahmin veya kâr değildir.","Bei Verkauf aller geeigneten Stücke; keine Prognose oder Gewinn."),permission("campaign.propose")?link("campaigns",t("Kampanya kararları","Aktionen prüfen")):"")+
  card(t("Onay bekleyen kampanya","Aktionen zur Freigabe"),n("pending"),t("Kasa fiyatı teyidi bekleyen: ","Kassenpreisbestätigung offen: ")+n("approved"),permission("campaign.propose")?link("campaigns",t("Karar ver","Entscheiden")):"")+
