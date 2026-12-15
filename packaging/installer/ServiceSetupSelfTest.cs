@@ -42,6 +42,18 @@ internal static class ServiceSetupSelfTest {
                 ServiceSetup.Run(target,role,new string[0]);
                 if(ServiceSetup.Health(target,role,"")!="HEALTH_OK"||File.ReadAllText(marker)!="preserved")throw new IOException("SCM_RETRY_TEST_FAILED");
                 UpdateManager.Stop(target,role);
+                if(role=="local"){
+                    UpdateManager.Apply(package,target,role,false);
+                    Provisioning.Create(target,role,new Dictionary<string,object>{{"actorId","owner"},{"password","Upgrade-pass-123!"}},null,"owner-password-bridge.mjs");
+                    ServiceSetup.Run(target,role,new string[0]);
+                    if(ServiceSetup.Health(target,role,"")!="HEALTH_OK"||File.ReadAllText(marker)!="preserved")throw new IOException("SCM_UPGRADE_TEST_FAILED");
+                    var req=(System.Net.HttpWebRequest)System.Net.WebRequest.Create("http://127.0.0.1:18781/app?screen=personnel");
+                    req.Proxy=null;req.Timeout=10000;
+                    req.Headers["Authorization"]="Basic "+Convert.ToBase64String(System.Text.Encoding.ASCII.GetBytes("owner:Upgrade-pass-123!"));
+                    using(var response=(System.Net.HttpWebResponse)req.GetResponse())using(var reader=new StreamReader(response.GetResponseStream()))
+                        if(!reader.ReadToEnd().Contains("Personel yönetimi"))throw new IOException("SCM_UPGRADE_LOGIN_TEST_FAILED");
+                    UpdateManager.Stop(target,role);
+                }
             }finally{
                 if(installed){
                     UpdateManager.Stop(target,role);
@@ -49,6 +61,7 @@ internal static class ServiceSetupSelfTest {
                     if(manager==IntPtr.Zero)throw new IOException("TEST_SCM_ACCESS_FAILED");
                     try{IntPtr svc=OpenService(manager,name,0x10000);if(svc!=IntPtr.Zero){try{if(!DeleteService(svc))throw new IOException("TEST_SERVICE_DELETE_FAILED");}finally{CloseServiceHandle(svc);}}}finally{CloseServiceHandle(manager);}
                     Directory.Delete(target,true);
+                    if(Directory.Exists(CodeSwap.Previous(target)))Directory.Delete(CodeSwap.Previous(target),true);
                 }
             }
         }

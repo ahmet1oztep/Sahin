@@ -11,6 +11,11 @@ internal static class Program {
             if (Array.IndexOf(args,"--check-package") >= 0) {
                 InstallFiles.CheckPackage(root); InstallFiles.SelfTest(); CodeSwap.SelfTest(); ProvisioningSelfTest.Run(root); QuickInstallSelfTest.Run(root); return 0;
             }
+            if(Array.IndexOf(args,"--check-quick-user")>=0){
+                using(var current=WindowsIdentity.GetCurrent())
+                    if(new WindowsPrincipal(current).IsInRole(WindowsBuiltInRole.Administrator))throw new IOException("QUICK_TEST_MUST_BE_STANDARD_USER");
+                QuickInstallSelfTest.Run(root);return 0;
+            }
             if (Array.IndexOf(args,"--check-service") >= 0) { ServiceSetupSelfTest.Run(root); return 0; }
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
@@ -41,7 +46,7 @@ internal static class Program {
             }
             return 0;
         } catch (Exception ex) {
-            if (Array.IndexOf(args,"--check-package") >= 0 || Array.IndexOf(args,"--check-service") >= 0) { try { File.WriteAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"installer-test-error.txt"),ex.ToString()); } catch {} } else MessageBox.Show(SetupMessages.Explain(ex.Message,false)+"\n"+SetupMessages.Explain(ex.Message,true),"Şahin");
+            if(Array.IndexOf(args,"--check-quick-user")>=0){try{File.WriteAllText(Path.Combine(Path.GetTempPath(),"sahin-quick-test-error.txt"),ex.ToString());}catch{}} else if (Array.IndexOf(args,"--check-package") >= 0 || Array.IndexOf(args,"--check-service") >= 0) { try { File.WriteAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"installer-test-error.txt"),ex.ToString()); } catch {} } else MessageBox.Show(SetupMessages.Explain(ex.Message,false)+"\n"+SetupMessages.Explain(ex.Message,true),"Şahin");
             return 1;
         }
     }

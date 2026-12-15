@@ -70,7 +70,8 @@ if ($p.ExitCode -ne 0) { if(Test-Path (Join-Path $out 'installer-test-error.txt'
 if ($env:GITHUB_ACTIONS -eq 'true') {
  $p=Start-Process -FilePath $installer -ArgumentList '--check-service' -PassThru -Wait
  if($p.ExitCode -ne 0){if(Test-Path (Join-Path $out 'installer-test-error.txt')){Get-Content (Join-Path $out 'installer-test-error.txt')};throw 'Real Windows SCM test failed'}
- Write-Host 'SAHIN_NATIVE_SCM_OK local central retry data-preserved'
+ Write-Host 'SAHIN_NATIVE_SCM_OK local central retry data-preserved upgrade-login'
+ & (Join-Path $root 'packaging/test-standard-user.ps1') -Installer $installer
 }
 Write-Host 'SAHIN_INSTALLER_CHECK_OK'
 New-Item (Join-Path $out '10-Gelistirici-Kaynak-Kodlari') -ItemType Directory -Force | Out-Null
