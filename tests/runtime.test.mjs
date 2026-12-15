@@ -142,3 +142,23 @@ test("real browser hold resolution requires manager and explicit confirmation, P
   const html=await (await fetch(a+"/app?screen=posStatus",{headers:{authorization:auth("m")}})).text();assert.match(html,/Hazır değil/);assert.match(html,/no_active_source/);
  }finally{await close(local);db.close();}
 });
+
+test("email channel is opt-in and requires verification; provider adapter uses a stable idempotency key",async()=>{
+ const {initEmail,requestConsent,consentAction,sendEmail}=await import("../apps/runtime/email-channel.mjs"),{createHmac}=await import("node:crypto");
+ const db=new DatabaseSync(":memory:");loadCentralSchema(db);initEmail(db);
+ try{
+  db.exec("INSERT INTO central_stores(id,timezone) VALUES('s','Europe/Berlin')");
+  const at="2026-12-15T10:00:00Z",c={key:"x".repeat(64),apiKey:"re_test",from:"sender@example.test"};
+  const row=requestConsent(db,{storeId:"s",email:"test@example.test",lang:"tr",at});
+  assert.ok(row);assert.equal(db.prepare("SELECT COUNT(*) n FROM offer_subscriptions").get().n,0);
+  assert.equal(requestConsent(db,{storeId:"s",email:"test@example.test",lang:"tr",at}),null);
+  const token=action=>createHmac("sha256",c.key).update(action+":"+row.id+":"+row.nonce).digest("hex");
+  assert.throws(()=>consentAction(db,c,{action:"confirm",id:row.id,token:token("confirm"),at}),/INVALID_CONSENT_LINK/);
+  db.prepare("UPDATE email_contacts SET last_confirmation_at=? WHERE id=?").run(at,row.id);
+  assert.equal(consentAction(db,c,{action:"confirm",id:row.id,token:token("confirm"),at}).active,true);
+  assert.equal(db.prepare("SELECT active FROM offer_subscriptions").get().active,1);
+  assert.equal(consentAction(db,c,{action:"unsubscribe",id:row.id,token:token("unsubscribe"),at:"2026-12-15T10:01:00Z"}).active,false);
+  assert.equal(db.prepare("SELECT active FROM offer_subscriptions").get().active,0);
+  assert.equal(await sendEmail(c,{to:row.email,subject:"test",text:"test",id:"stable-test"},async(url,opts)=>{assert.equal(url,"https://api.resend.com/emails");assert.equal(opts.headers["Idempotency-Key"],"stable-test");return {ok:true,json:async()=>({id:"accepted"})};}),true);
+ }finally{db.close();}
+});

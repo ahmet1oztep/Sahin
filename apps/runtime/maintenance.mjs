@@ -4,6 +4,7 @@ import { resolve,join } from "node:path";
 import { randomUUID,randomBytes } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import { createInterface } from "node:readline/promises";
+import { emailSettings } from "./email-channel.mjs";
 import { openDatabase } from "./database.mjs";
 import { transaction } from "../../packages/storage/db-helpers.mjs";
 export function lockRuntime(dir){
@@ -85,12 +86,18 @@ export async function maintenanceWizard(kind,dir,config){
  if(!process.stdin.isTTY)throw Error("INTERACTIVE_MAINTENANCE_REQUIRED");
  const rl=createInterface({input:process.stdin,output:process.stdout}),ask=async q=>(await rl.question(q+": ")).trim();
  try{
-  console.log("SAHIN | Bakım / Wartung\n1 Kurulum denetimi / Prüfung\n2 Yedekten geri yükle / Wiederherstellen\n3 Personel / Personal");
+  console.log("SAHIN | Bakım / Wartung\n1 Kurulum denetimi / Prüfung\n2 Yedekten geri yükle / Wiederherstellen\n3 Personel / Personal\n4 Merkez e-posta / E-Mail konfigurieren");
   const action=await ask("Seçim / Auswahl");
   if(action==="2"){
    const backups=readdirSync(config.backupDir??join(dir,"backups")).filter(x=>x.startsWith(kind+"-")&&x.endsWith(".sqlite"));console.log(backups.join("\n"));
    const filename=await ask("Yedek adı / Sicherung");if(await ask("Sunucular ve POS durduruldu, geri yüklemeyi onayla: RESTORE")!=="RESTORE")throw Error("CANCELLED");
    const r=restoreOffline(kind,dir,config,filename);console.log("RESTORE_OK "+r.archive+"\nRECOVERY_PENDING: reconcile POS and central revisions before resuming.");return;
+  }
+  if(action==="4"&&kind==="central"){
+   if(await ask("E-posta kanalını etkinleştir / Aktivieren (EVET/JA)")!=="EVET")throw Error("CANCELLED");
+   const c={enabled:true,publicOrigin:await ask("Müşteri sitesinin HTTPS adresi"),from:await ask("Doğrulanmış gönderici e-posta"),privacyUrl:await ask("Gizlilik bildirimi HTTPS adresi"),apiKeyFile:resolve(await ask("Resend API anahtar dosyası"))};
+   c.consentKeyFile=join(dir,"consent.key");if(!existsSync(c.consentKeyFile))writeFileSync(c.consentKeyFile,randomBytes(32).toString("hex"),{flag:"wx",mode:0o600});
+   emailSettings({email:c});atomicConfig(dir,{...config,email:c});console.log("EMAIL_CONFIGURED: provider credentials not live-tested.");return;
   }
   const db=openDatabase(join(dir,kind+".sqlite"),kind);
   try{

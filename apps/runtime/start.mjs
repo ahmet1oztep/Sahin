@@ -2,6 +2,7 @@
 import { existsSync,mkdirSync,readFileSync,writeFileSync } from "node:fs";
 import { resolve,dirname } from "node:path";
 import { randomBytes } from "node:crypto";
+import { emailSettings,startEmailLoop } from "./email-channel.mjs";
 import { lockRuntime,maintenanceWizard } from "./maintenance.mjs";
 import { startBackupLoop } from "./backup.mjs";
 import { setupWizard } from "./setup.mjs";
@@ -33,6 +34,7 @@ const server=kind==="local"?localServer(db,config):centralServer(db,config);
 if(process.argv.includes("--check")){server.close();db.close();unlock();console.log("SAHIN_CHECK_OK");process.exit(0);}
 const stop=kind==="local"?startTransferLoop(db,config):()=>{};
 const stopBackup=startBackupLoop(db,config,kind);
+const stopEmail=kind==="central"?startEmailLoop(db,emailSettings(config)):()=>{};
 server.listen(config.port,config.host,()=>console.log("Sahin "+kind+" listening on "+config.host+":"+config.port));
-const shutdown=()=>{stop();stopBackup();server.close(()=>{db.close();unlock();process.exit(0);});};
+const shutdown=()=>{stop();stopBackup();stopEmail();server.close(()=>{db.close();unlock();process.exit(0);});};
 process.on("SIGINT",shutdown);process.on("SIGTERM",shutdown);

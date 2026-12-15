@@ -1,3 +1,4 @@
+import { emailSettings,initEmail,subscriptionRoute } from "./email-channel.mjs";
 import { renderCustomer } from "../preview/customer-view.mjs";
 import { htmlReply } from "./local-app.mjs";
 import { realpathSync,statSync,readFileSync } from "node:fs";
@@ -6,15 +7,17 @@ import { body,reply,serverFor,handleError } from "./http.mjs";
 import { acceptStockSnapshot } from "../../packages/storage/central-snapshot-service.mjs";
 import { publicOffers } from "../../packages/storage/public-offers.mjs";
 export function centralServer(db,config){
+ const email=emailSettings(config);if(email)initEmail(db);
  return serverFor(config,async(req,res)=>{
   try{
    const u=new URL(req.url,"http://localhost"),at=new Date().toISOString();
    if(req.method==="GET"&&u.pathname==="/health")return reply(res,200,{service:"sahin-central",apiVersion:1});
+   if(u.pathname==="/subscription"&&email)return await subscriptionRoute(req,res,db,email,u);
    if(req.method==="GET"&&u.pathname==="/customer"){
     const stores=db.prepare("SELECT id FROM central_stores WHERE active=1 ORDER BY id").all().map(s=>s.id);
     const storeId=u.searchParams.get("store")??(stores.length===1?stores[0]:"");
     const live=stores.includes(storeId)?publicOffers(db,{storeId,at}):{storeId:"",available:false,offers:[]};
-    const html=renderCustomer({lang:u.searchParams.get("lang")==="de"?"de":"tr",q:(u.searchParams.get("q")??"").slice(0,100),live,stores});
+    const html=renderCustomer({lang:u.searchParams.get("lang")==="de"?"de":"tr",q:(u.searchParams.get("q")??"").slice(0,100),live,stores,subscriptionEnabled:!!email});
     return htmlReply(res,200,html,{"Content-Security-Policy":"default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"});
    }
    if(req.method==="GET"&&/^\/images\/products\/[A-Za-z0-9_-]{1,100}\.(png|jpg|jpeg|webp)$/.test(u.pathname)){
