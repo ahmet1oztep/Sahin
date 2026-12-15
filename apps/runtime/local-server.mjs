@@ -71,10 +71,10 @@ export function startTransferLoop(db,config){
   try{
    const r={actorId:c.actorId,storeId:config.storeId,at:new Date().toISOString()};
    queueStockTransfer(db,r,{revisionFloor:config.exportRevisionFloor??0});
-   if(config.spreadsheetDir)captureDailyWorkbook(db,r.storeId,config.spreadsheetDir);
+   if(config.spreadsheetDir){try{captureDailyWorkbook(db,r.storeId,config.spreadsheetDir);}catch{console.error("LOCAL_WORKBOOK_ARCHIVE_FAILED");}}
    // The latest live snapshot must not wait for a historical spreadsheet.
    await deliverLatestStock(db,r,{key,send});
-   if(config.spreadsheetDir&&!stopped)await deliverDailyWorkbook(db,{storeId:r.storeId,endpoint:c.endpoint,key,dir:config.spreadsheetDir});
+   if(config.spreadsheetDir&&!stopped){try{await deliverDailyWorkbook(db,{storeId:r.storeId,endpoint:c.endpoint,key,dir:config.spreadsheetDir});}catch{console.error("DAILY_WORKBOOK_TRANSFER_FAILED");}}
   }catch(error){console.error("STOCK_TRANSFER_FAILED",error.code??error.message?.match(/^[A-Z0-9_]+$/)?.[0]??"INTERNAL");}
   finally{busy=false;}
  };

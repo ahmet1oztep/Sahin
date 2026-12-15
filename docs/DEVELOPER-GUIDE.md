@@ -13,7 +13,9 @@
 | apps/runtime/local-server.mjs | Local API and scheduled coordination |
 | apps/runtime/daily-workbook.mjs | Durable daily archive independent from live publication |
 | apps/runtime/central-server.mjs | Signed stock and archive receiver, public offers |
-| apps/runtime/setup.mjs / maintenance.mjs | Offline administrator provisioning and recovery |
+| apps/runtime/setup.mjs / maintenance.mjs | Provisioning and operator console |
+| apps/runtime/recovery.mjs | Verified restore, external high-water evidence and quarantine |
+| apps/runtime/runtime-lock.mjs / config-store.mjs / staff-maintenance.mjs | Exclusive process lock, atomic private configuration and owner-only staff administration |
 | apps/runtime/email-channel.mjs | Optional double opt-in email channel |
 | apps/preview | Synthetic fixtures and development presentation; customer styles separated |
 ## Critical invariants / Neden böyle?

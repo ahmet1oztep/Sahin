@@ -308,3 +308,21 @@ test("schema v1 upgrades without losing inventory",async()=>{
   db=openDatabase(path,"local");try{assert.equal(db.prepare("PRAGMA user_version").get().user_version,2);assert.equal(db.prepare("SELECT name FROM stores").get().name,"Actual");assert.equal(db.prepare("SELECT COUNT(*) n FROM daily_workbook_queue").get().n,0);}finally{db.close();}
  }finally{rmSync(root,{recursive:true,force:true});}
 });
+
+test("corrupt original DB requires independent recovery evidence and restores only in quarantine",async()=>{
+ const {provision}=await import("../apps/runtime/setup.mjs"),{restoreOffline}=await import("../apps/runtime/recovery.mjs"),{dailyBackup}=await import("../apps/runtime/backup.mjs"),{openDatabase}=await import("../apps/runtime/database.mjs");
+ const {mkdtempSync,readFileSync,writeFileSync,rmSync}=await import("node:fs"),{tmpdir}=await import("node:os"),{join}=await import("node:path");
+ const root=mkdtempSync(join(tmpdir(),"sahin-corrupt-")),dir=join(root,"local");
+ try{
+  provision("local",dir,{store:{id:"actual",name:"Actual"},staff:[{id:"w",role:"warehouse"}]});
+  const cfg=JSON.parse(readFileSync(join(dir,"config.json"),"utf8")),db=openDatabase(join(dir,"local.sqlite"),"local");
+  try{dailyBackup(db,cfg.backupDir,"local",new Date("2026-12-15T10:00:00Z"));}finally{db.close();}
+  writeFileSync(join(dir,"local.sqlite"),"corrupt");
+  assert.throws(()=>restoreOffline("local",dir,cfg,"local-2026-12-15.sqlite"),/RECOVERY_EVIDENCE_REQUIRED/);
+  const evidence={confirmed:true,reference:"verified upstream test journal",source:"pos-source",throughSequence:12,revision:22,ownerId:"owner",ownerToken:cfg.credentials.find(c=>c.actorId==="owner").token};
+  assert.equal(restoreOffline("local",dir,cfg,"local-2026-12-15.sqlite",{evidence}).recoveryPending,true);
+  const after=JSON.parse(readFileSync(join(dir,"config.json"),"utf8"));assert.equal(after.recovery.baseline.revision,22);assert.equal(after.recovery.baseline.throughSequence,12);
+  assert.doesNotMatch(JSON.stringify(after.recovery),new RegExp(evidence.ownerToken));
+  const restored=openDatabase(join(dir,"local.sqlite"),"local");try{assert.equal(restored.prepare("SELECT active FROM staff WHERE id='w'").get().active,0);assert.equal(restored.prepare("SELECT active FROM staff WHERE id='owner'").get().active,1);}finally{restored.close();}
+ }finally{rmSync(root,{recursive:true,force:true});}
+});

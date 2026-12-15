@@ -2,6 +2,7 @@ import { createHash,randomUUID } from "node:crypto";
 import { mkdirSync,writeFileSync,renameSync,rmSync,existsSync } from "node:fs";
 import { join,resolve } from "node:path";
 import { stockWorkbook } from "../../packages/integration/stock-xlsx.mjs";
+import { transaction } from "../../packages/storage/db-helpers.mjs";
 import { signSnapshot,authenticateSnapshot } from "../../packages/integration/snapshot-signature.mjs";
 export const mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 export const workbookEvidence=(storeId,revision,bytes)=>"sahin-xlsx-v1\n"+storeId+"\n"+revision+"\n"+createHash("sha256").update(bytes).digest("hex");
@@ -24,5 +25,19 @@ export function acceptWorkbook(db,{storeId,revision,bytes,signature,key,dir}){
  if(!row||row.revision!==revision||!row.snapshot_json)throw Error("WORKBOOK_SNAPSHOT_REQUIRED");
  const snapshot=JSON.parse(row.snapshot_json),expected=stockWorkbook(snapshot);
  if(!expected.equals(bytes))throw Error("WORKBOOK_MISMATCH");
- archiveWorkbook(dir,snapshot,bytes);return {revision,archived:true};
+ const result=archiveVerifiedWorkbook(db,{snapshot,bytes,dir});return {revision:result.revision,archived:true};
+}
+
+// All authenticated archive endpoints share one monotonic revision journal.
+export function archiveVerifiedWorkbook(db,{snapshot,bytes,dir}){
+ const {storeId,businessDate,revision}=snapshot;
+ const digest=createHash("sha256").update(JSON.stringify({snapshot,workbook:bytes.toString("base64")})).digest("hex");
+ return transaction(db,()=>{
+  const prior=db.prepare("SELECT * FROM central_workbook_archive WHERE store_id=? AND business_date=?").get(storeId,businessDate);
+  if(prior&&prior.revision>revision)return {archived:true,businessDate,revision};
+  if(prior&&prior.revision===revision&&prior.digest!==digest)throw Error("WORKBOOK_CONFLICT");
+  archiveWorkbook(dir,snapshot,bytes);
+  db.prepare("INSERT INTO central_workbook_archive VALUES(?,?,?,?) ON CONFLICT(store_id,business_date) DO UPDATE SET revision=excluded.revision,digest=excluded.digest").run(storeId,businessDate,revision,digest);
+  return {archived:true,businessDate,revision};
+ });
 }

@@ -1,12 +1,10 @@
 // Daily archives are independent of the latest-stock publication channel.
 // The signed envelope includes the original snapshot and the exact generated XLSX.
 // Old business dates are accepted for archive only; they can never update public stock.
-import { createHash } from "node:crypto";
 import { stockWorkbook } from "../../packages/integration/stock-xlsx.mjs";
 import { signSnapshot,authenticateSnapshot } from "../../packages/integration/snapshot-signature.mjs";
 import { validateSnapshot } from "../../packages/integration/snapshot-validation.mjs";
-import { transaction } from "../../packages/storage/db-helpers.mjs";
-import { archiveWorkbook } from "./stock-workbook.mjs";
+import { archiveWorkbook,archiveVerifiedWorkbook } from "./stock-workbook.mjs";
 
 /** Persist the most recent local workbook even when no network is available. */
 export function captureDailyWorkbook(db,storeId,dir){
@@ -44,13 +42,5 @@ export function acceptDailyWorkbook(db,{storeId,json,signature,key,dir,at}){
  if(typeof envelope.workbook!=="string"||envelope.workbook.length>24*1024*1024)throw Error("INVALID_WORKBOOK");
  const bytes=Buffer.from(envelope.workbook,"base64"),expected=stockWorkbook(snapshot);
  if(!bytes.equals(expected))throw Error("WORKBOOK_MISMATCH");
- const digest=createHash("sha256").update(json).digest("hex");
- return transaction(db,()=>{
-  const prior=db.prepare("SELECT * FROM central_workbook_archive WHERE store_id=? AND business_date=?").get(storeId,snapshot.businessDate);
-  if(prior&&prior.revision>snapshot.revision) return {archived:true,businessDate:snapshot.businessDate,revision:snapshot.revision};
-  if(prior&&prior.revision===snapshot.revision&&prior.digest!==digest)throw Error("WORKBOOK_CONFLICT");
-  archiveWorkbook(dir,snapshot,bytes);
-  db.prepare("INSERT INTO central_workbook_archive VALUES(?,?,?,?) ON CONFLICT(store_id,business_date) DO UPDATE SET revision=excluded.revision,digest=excluded.digest").run(storeId,snapshot.businessDate,snapshot.revision,digest);
-  return {archived:true,businessDate:snapshot.businessDate,revision:snapshot.revision};
- });
+ return archiveVerifiedWorkbook(db,{snapshot,bytes,dir});
 }
