@@ -41,6 +41,7 @@ internal static class UpdateManager {
         CodeSwap.RequireIdle(target);
     }
     internal static bool StartExisting(string target,string role) {
+        InstallFiles.RequireNotInterrupted(target);
         using(var service=ExistingService(target,role)) {
             if(service==null)return false;
             if(service.Status==ServiceControllerStatus.Stopped)service.Start();
@@ -64,6 +65,7 @@ internal static class UpdateManager {
         }
     }
     internal static string Apply(string package,string target,string role,bool rollback) {
+        InstallFiles.RequireNotInterrupted(target);
         if(!InstallFiles.OwnedInstall(target,role))throw new IOException("INSTALL_NOT_MANAGED");
         RequireStopped(target,role);
         InstallFiles.ValidateTree(target);

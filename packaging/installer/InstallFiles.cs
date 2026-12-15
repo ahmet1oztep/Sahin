@@ -64,6 +64,20 @@ internal static class InstallFiles {
             File.SetAccessControl(file,acl);
         }
     }
+    // A power loss during a code swap must never be mistaken for a new store.
+    internal static bool Interrupted(string target) {
+        string parent=Path.GetDirectoryName(target),name=Path.GetFileName(target);
+        foreach(string sibling in Directory.GetDirectories(parent,name+".*")) {
+            string suffix=Path.GetFileName(sibling).Substring(name.Length);
+            if(suffix!=".previous"&&!suffix.StartsWith(".next-")&&!suffix.StartsWith(".saved-"))continue;
+            if((File.GetAttributes(sibling)&FileAttributes.ReparsePoint)!=0||
+               !Directory.Exists(target)||Directory.Exists(Path.Combine(sibling,"data")))return true;
+        }
+        return false;
+    }
+    internal static void RequireNotInterrupted(string target) {
+        if(Interrupted(target))throw new IOException("INTERRUPTED_UPDATE_REVIEW");
+    }
     internal static bool OwnedInstall(string target,string role) {
         if (!Directory.Exists(target)) return false;
         if ((File.GetAttributes(target) & FileAttributes.ReparsePoint) != 0) return false;
@@ -72,6 +86,7 @@ internal static class InstallFiles {
             File.ReadAllText(marker)==role && File.Exists(Path.Combine(target,Executable(role)));
     }
     internal static void Install(string source, string target, string role=null) {
+        if(role!=null)RequireNotInterrupted(target);
         if (Directory.Exists(target) || File.Exists(target)) throw new IOException("DESTINATION_EXISTS");
         if (Directory.Exists(Path.Combine(source, "data"))) throw new IOException("SOURCE_CONTAINS_DATA");
         ValidateTree(source);
@@ -112,6 +127,10 @@ internal static class InstallFiles {
             bool refused = false;
             try { Install(source, dest); } catch (IOException e) { refused = e.Message == "DESTINATION_EXISTS"; }
             if (!refused || File.ReadAllText(Path.Combine(dest, "sample")) != "preserve") throw new Exception("INSTALL_TEST_FAILED");
+            Directory.CreateDirectory(Path.Combine(dest+".previous","data"));
+            if(!Interrupted(dest))throw new IOException("INTERRUPTION_TEST_FAILED");
+            Directory.Move(dest,Path.Combine(root,"moved"));
+            if(!Interrupted(dest))throw new IOException("INTERRUPTION_TEST_FAILED");
         } finally { Directory.Delete(root, true); }
     }
 }

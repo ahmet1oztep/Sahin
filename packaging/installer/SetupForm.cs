@@ -91,6 +91,10 @@ internal sealed class SetupForm : Form {
         update.Enabled=InstallFiles.OwnedInstall(target,Role)&&(Role=="client"||configured);
         rollback.Enabled=update.Enabled&&Directory.Exists(CodeSwap.Previous(target));
         stop.Enabled=configured;
+        if(InstallFiles.Interrupted(target)){
+            install.Enabled=service.Enabled=update.Enabled=rollback.Enabled=stop.Enabled=false;
+            status.Text=T("Yarım kalan güncelleme bulundu. Veri klasörlerini silmeyin; yetkili kurtarma gerekiyor.","Unterbrochene Aktualisierung erkannt. Datenordner nicht löschen; Administratorprüfung erforderlich.");
+        } else install.Enabled=true;
         if(Role=="client") {
             fields.Controls.Add(new Label { AutoSize=true, MaximumSize=new Size(460,0), Text=T("Personel uygulaması kurulur. İlk açılışta market sunucusu adresi ve erişim bilgileri girilir.","Der Arbeitsplatz wird installiert. Beim ersten Start Serveradresse und Zugangsdaten eingeben.") });
             Field("healthOrigin",T("Market sunucusu adresi","Filialserver-Adresse"),"http://127.0.0.1:8781");
@@ -178,6 +182,7 @@ internal sealed class SetupForm : Form {
     }
     async Task InstallAsync() {
         string component=Role, destination=InstallFiles.Destination(component);
+        if(InstallFiles.Interrupted(destination)){status.Text="INTERRUPTED_UPDATE_REVIEW";return;}
         bool resume=component!="client"&&InstallFiles.OwnedInstall(destination,component)&&!Directory.Exists(Path.Combine(destination,"data"));
         if((Directory.Exists(destination)||File.Exists(destination))&&!resume) {
             status.Text=T("Mevcut kurulum korunuyor. Üzerine yazılmadı.","Vorhandene Installation bleibt unverändert."); return;

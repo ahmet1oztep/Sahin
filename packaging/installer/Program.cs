@@ -19,7 +19,11 @@ internal static class Program {
             InstallFiles.CheckPackage(root);
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
-            Application.Run(new SetupForm(root));
+            bool first;
+            using(var mutex=new System.Threading.Mutex(true,@"Global\SahinInstaller",out first)){
+                if(!first){MessageBox.Show("Başka bir Şahin kurulumu çalışıyor. / Eine Sahin-Einrichtung läuft bereits.","Şahin");return 1;}
+                try{Application.Run(new SetupForm(root));}finally{mutex.ReleaseMutex();}
+            }
             return 0;
         } catch (Exception ex) {
             if (Array.IndexOf(args,"--check-package") < 0) MessageBox.Show(ex.Message,"Şahin");
