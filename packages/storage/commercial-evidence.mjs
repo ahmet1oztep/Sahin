@@ -9,7 +9,7 @@ const add=(a,b)=>{const n=a+b;if(!Number.isSafeInteger(n))throw Error("REPORT_AM
 function period(){
  return {saleUnits:0,returnUnits:0,saleGrossCents:0,refundCents:0,
   saleUnknownUnits:0,returnUnknownUnits:0,discountCents:0,discountUnknownUnits:0,
-  discountedUnits:0,confirmedNearDateUnits:0,unresolvedDocuments:0,
+  discountedUnits:0,discountedGrossCents:0,discountedUnknownGrossUnits:0,confirmedNearDateUnits:0,unresolvedDocuments:0,
   countMissingUnits:0,countExtraUnits:0,countSettledUnits:0,rejectedAttempts:0,wasteRows:[]};
 }
 export function commercialEvidence(db,{actorId,storeId,at}){
@@ -42,7 +42,11 @@ export function commercialEvidence(db,{actorId,storeId,at}){
     if(sale){
      if(amount(line.discountLineCents)){
       p.discountCents=add(p.discountCents,line.discountLineCents);
-      if(line.discountLineCents>0)p.discountedUnits=add(p.discountedUnits,qty);
+      if(line.discountLineCents>0){
+       p.discountedUnits=add(p.discountedUnits,qty);
+       if(amount(line.grossLineCents))p.discountedGrossCents=add(p.discountedGrossCents,line.grossLineCents);
+       else p.discountedUnknownGrossUnits=add(p.discountedUnknownGrossUnits,qty);
+      }
      }else p.discountUnknownUnits=add(p.discountUnknownUnits,qty);
     }
    }

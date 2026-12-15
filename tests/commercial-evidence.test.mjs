@@ -34,7 +34,7 @@ test("commercial evidence uses actual optional POS amounts, not current product 
   assert.equal(prior.from,"2026-12-01");assert.equal(prior.to,"2026-12-07");
   assert.equal(current.saleUnits,3);assert.equal(current.saleGrossCents,450);
   assert.equal(current.refundCents,150);assert.equal(current.recordedNetGrossCents,300);
-  assert.equal(current.discountCents,150);assert.equal(current.discountedUnits,3);
+  assert.equal(current.discountCents,150);assert.equal(current.discountedUnits,3);assert.equal(current.discountedGrossCents,450);assert.equal(current.discountedUnknownGrossUnits,0);
   assert.equal(current.confirmedNearDateUnits,3);
   assert.equal(prior.recordedNetGrossCents,null);
   // A legacy document has no monetary evidence; do not turn the catalogue price into revenue.
@@ -42,6 +42,10 @@ test("commercial evidence uses actual optional POS amounts, not current product 
   const after=report(db).current;
   assert.equal(after.saleUnknownUnits,2);assert.equal(after.saleGrossCents,450);
   assert.equal(after.recordedNetGrossCents,null);assert.equal(after.discountUnknownUnits,2);
+  assert.equal(sale(db,"discount-no-price","2026-12-13T11:00:00Z",1,{discountLineCents:40}).status,"posted");
+  const partial=report(db).current;
+  assert.equal(partial.discountedUnits,4);assert.equal(partial.discountedGrossCents,450);assert.equal(partial.discountedUnknownGrossUnits,1);
+  assert.equal(partial.discountCents,190);
   assert.throws(()=>commercialEvidence(db,{actorId:"w",storeId:"s",at}),/FORBIDDEN/);
   assert.throws(()=>commercialEvidence(db,{actorId:"m",storeId:"other",at}),/FORBIDDEN/);
  }finally{db.close();}
