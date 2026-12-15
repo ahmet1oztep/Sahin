@@ -16,9 +16,9 @@ const flags={
 };
 export const brandLogo='<svg class="brand-logo" viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="sahin-gold" x1="0" x2="1" y1="0" y2="1"><stop stop-color="#fff0ba"/><stop offset=".5" stop-color="#e3b85e"/><stop offset="1" stop-color="#ad7929"/></linearGradient></defs><rect x="1.5" y="1.5" width="61" height="61" rx="16" fill="#111820" stroke="#b9924c" stroke-width="1.5"/><path d="M8 15 32 24 55 12 47 28 36 34 48 33 40 42 32 52 25 39 12 30 26 32 18 25Z" fill="url(#sahin-gold)"/><path d="m35 29 10-5-4 7-6 3z" fill="#111820"/><path d="m17 47 5 4m23-3-4 4" stroke="#b9924c" stroke-width="2" stroke-linecap="round"/></svg>';
 const short={obsidian:"Gold",nordic:"Nordic",german:"DE",emerald:"Emerald",midnight:"Midnight",graphite:"Graphite"};
-export function controlsHtml(lang,design,theme,{q="",filter="all",screen=""}={}){
+export function controlsHtml(lang,design,theme,{q="",filter="all",screen="",barcode=""}={}){
  const de=lang==="de";
- const href=(l,d,t)=>{const params=new URLSearchParams(queryFor(l,d,t));if(screen)params.set("screen",screen);if(q)params.set("q",q);if(filter!=="all")params.set("filter",filter);return "?"+esc(params.toString());};
+ const href=(l,d,t)=>{const params=new URLSearchParams(queryFor(l,d,t));if(screen)params.set("screen",screen);if(barcode)params.set("barcode",barcode);if(q)params.set("q",q);if(filter!=="all")params.set("filter",filter);return "?"+esc(params.toString());};
  const fan=(kind,items,current,label,icon)=>{
   const entries=Object.entries(items);
   return '<details class="fan fan-'+kind+'" name="preview-fan"><summary class="fan-trigger" aria-label="'+esc(label)+'" title="'+esc(label)+'">'+icon+'</summary><div class="fan-options" role="group" aria-label="'+esc(label)+'">'+entries.map(([k,v],i)=>{

@@ -1,3 +1,5 @@
+import {renderPos} from "../apps/preview/pos-view.mjs";
+import {renderCustomer} from "../apps/preview/customer-view.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import worker from "../apps/preview/worker.mjs";
@@ -6,7 +8,7 @@ import {renderWarehouse} from "../apps/preview/warehouse-view.mjs";
 import {renderImport} from "../apps/preview/import-view.mjs";
 import {designs,themes} from "../apps/preview/designs.mjs";
 test("all existing preview surfaces have logo, live clock, flags and independent development controls",()=>{
- for(const view of [render,renderWarehouse,renderImport])for(const lang of ["tr","de"])for(const design of Object.keys(designs))for(const theme of Object.keys(themes)){
+ for(const view of [render,renderWarehouse,renderImport,renderPos,renderCustomer])for(const lang of ["tr","de"])for(const design of Object.keys(designs))for(const theme of Object.keys(themes)){
   const html=view({lang,design,theme});
   assert.ok(html.includes('data-design="'+design+'" data-theme="'+theme+'"'));
   assert.match(html,/<header[^>]*preview-topbar[^>]*>/);

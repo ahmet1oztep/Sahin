@@ -1,3 +1,5 @@
+import {renderPos,posSale} from "./pos-view.mjs";
+import {renderCustomer} from "./customer-view.mjs";
 import {previewUiScript} from "./preview-controls.mjs";
 import {selection} from "./designs.mjs";
 import {render} from "./view.mjs";
@@ -13,8 +15,17 @@ export default {async fetch(request,env){
  if(diff!==0)return new Response("Authentication required",{status:401,headers:{...headers,"WWW-Authenticate":'Basic realm="Sahin Dev Preview", charset="UTF-8"'}});
  const url=new URL(request.url);
  if(url.pathname==="/preview-ui.js"&&["GET","HEAD"].includes(request.method))return new Response(request.method==="HEAD"?null:previewUiScript,{headers:{...headers,"Content-Type":"application/javascript; charset=utf-8"}});
- if(!["/","/import","/warehouse"].includes(url.pathname)||!["GET","HEAD","POST"].includes(request.method))return new Response("Not found",{status:404,headers});
- const lang=url.searchParams.get("lang")==="de"?"de":"tr";let result=null;const choice=selection(url.searchParams.get("design"),url.searchParams.get("theme"));
+ if(!["/","/import","/warehouse","/pos","/customer"].includes(url.pathname)||!["GET","HEAD","POST"].includes(request.method))return new Response("Not found",{status:404,headers});
+ const lang=url.searchParams.get("lang")==="de"?"de":"tr";let result=null;const defaults=url.pathname==="/pos"?["compact","midnight"]:url.pathname==="/customer"?["executive","emerald"]:["executive","obsidian"];const choice=selection(url.searchParams.get("design")??defaults[0],url.searchParams.get("theme")??defaults[1]);
+ if(url.pathname==="/customer"){
+  if(request.method==="POST")return new Response("Method not allowed",{status:405,headers:{...headers,Allow:"GET, HEAD"}});
+  return new Response(request.method==="HEAD"?null:renderCustomer({lang,...choice,q:(url.searchParams.get("q")||"").slice(0,100)}),{headers:{...headers,"Content-Type":"text/html; charset=utf-8"}});
+ }
+ if(url.pathname==="/pos"){
+  let barcode=(url.searchParams.get("barcode")||"").slice(0,256),result=null;
+  if(request.method==="POST"){if(request.headers.get("Origin")!==url.origin)return new Response("Forbidden",{status:403,headers});if(!request.headers.get("Content-Type")?.startsWith("application/x-www-form-urlencoded"))return new Response("Unsupported media type",{status:415,headers});const body=await request.text();if(body.length>4096)return new Response("Too large",{status:413,headers});const form=new URLSearchParams(body);barcode=(form.get("barcode")||"").slice(0,256);result=posSale(form);}
+  return new Response(request.method==="HEAD"?null:renderPos({lang,...choice,barcode,result}),{headers:{...headers,"Content-Type":"text/html; charset=utf-8"}});
+ }
  if(url.pathname==="/warehouse"){
   let result=null;
   if(request.method==="POST"){if(request.headers.get("Origin")!==url.origin)return new Response("Forbidden",{status:403,headers});if(!request.headers.get("Content-Type")?.startsWith("application/x-www-form-urlencoded"))return new Response("Unsupported media type",{status:415,headers});const body=await request.text();if(body.length>4096)return new Response("Too large",{status:413,headers});result=warehousePreview(new URLSearchParams(body));}
