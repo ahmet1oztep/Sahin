@@ -94,7 +94,8 @@ export function postReceiptLine(db,request) {
     if(plan.status!=="ready"){
       const observation=saveObservation(db,{input,plan,at:request.at});
       db.prepare("UPDATE receipt_lines SET status=? WHERE id=?").run(plan.status==="blocked"?"blocked":"review",c.line.id);
-      saveReceiptFindings(db,{receipt:c.receipt,line:c.line,actor:c.actor,findings:plan.findings,status:plan.status,at:request.at});
+      saveReceiptFindings(db,{receipt:c.receipt,line:c.line,actor:c.actor,findings:plan.findings,status:plan.status,at:request.at,observationId:observation.id});
+      if(plan.findings.some(x=>x.route!=="local"))db.prepare("INSERT INTO integration_outbox(id,store_id,event_type,aggregate_id,payload_json,state,created_at) VALUES(?,?,?,?,?,'pending',?) ON CONFLICT(id) DO NOTHING").run("review:"+observation.id,c.receipt.store_id,"receipt.review",c.line.id,JSON.stringify({observationId:observation.id,receiptId:c.receipt.id,lineId:c.line.id}),request.at);
       return {status:plan.status,findings:plan.findings,observationId:observation.id};
     }
     saveObservation(db,{input,plan,at:request.at});

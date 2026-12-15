@@ -1,5 +1,6 @@
 // Local movement and disposition service / Lagerbewegungen.
 import { createHash } from "node:crypto";
+import { knownUnitCost } from "./receipt-costs.mjs";
 import { transaction, actorFromDb, writeAudit, outbox, requireClock } from "./db-helpers.mjs";
 import { requirePermission } from "../domain/permissions.mjs";
 import { auditEvent } from "../domain/audit.mjs";
@@ -61,7 +62,7 @@ export function warehouseOperation(db,request){
    eventId="warehouse:"+id;
    db.prepare("INSERT INTO stock_events(id,lot_id,kind,delta,created_at) VALUES(?,?,?,?,?)").run(eventId,lotId,kind==="dispose"?"DISPOSAL":"SUPPLIER_RETURN",-quantity,at);
    if(kind==="dispose"){
-    const cost=db.prepare("SELECT net_cost_cents FROM lot_costs WHERE lot_id=?").get(lotId)?.net_cost_cents??null;
+    const cost=knownUnitCost(db,lotId);
     db.prepare("INSERT INTO waste_details(event_id,reason,net_cost_cents) VALUES(?,?,?)").run(eventId,reasonCode,cost);
    }
   }

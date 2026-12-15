@@ -1,11 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
-import { readFileSync } from "node:fs";
+import { loadSchema } from "../packages/storage/schema-loader.mjs";
 import { warehouseOperation,warehouseStock } from "../packages/storage/warehouse-service.mjs";
 function fixture(){
  const db=new DatabaseSync(":memory:");
- for(const f of ["schema.sql","management-schema.sql","governance-schema.sql","warehouse-schema.sql"])db.exec(readFileSync(new URL("../packages/storage/"+f,import.meta.url),"utf8"));
+ loadSchema(db);
  db.exec(`INSERT INTO stores(id,name) VALUES('s','Store'),('other','Other');
  INSERT INTO products(id,gtin,name_de,name_tr,price_cents) VALUES('p','4006381333931','Milch','Süt',200);
  INSERT INTO suppliers VALUES('sup','Supplier');
@@ -23,6 +23,7 @@ test("location movement preserves total and prevents replay or excess allocation
  const {db,req}=fixture();try{
   assert.throws(()=>warehouseOperation(db,{...req,actorId:"x"}),/FORBIDDEN/);
   warehouseOperation(db,req);
+  assert.throws(()=>warehouseOperation(db,{...req,id:"stale",quantity:1}),/STALE_VERSION/);
   assert.equal(warehouseOperation(db,req).replayed,true);
   assert.throws(()=>warehouseOperation(db,{...req,quantity:7}),/IDEMPOTENCY_CONFLICT/);
   assert.throws(()=>warehouseOperation(db,{...req,id:"new",quantity:5,expectedVersion:3}),/INSUFFICIENT/);

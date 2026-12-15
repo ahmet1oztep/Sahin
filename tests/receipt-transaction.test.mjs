@@ -1,12 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
-import { readFileSync } from "node:fs";
+import { loadSchema } from "../packages/storage/schema-loader.mjs";
 import { approveReceiptLine, postReceiptLine } from "../packages/storage/receipt-service.mjs";
 
 function fixture(){
  const db=new DatabaseSync(":memory:");
- for(const f of ["schema.sql","management-schema.sql","governance-schema.sql","warehouse-schema.sql"])db.exec(readFileSync(new URL("../packages/storage/"+f,import.meta.url),"utf8"));
+ loadSchema(db);
  db.exec(`INSERT INTO stores(id,name) VALUES('s','Store'),('other','Other');
  INSERT INTO products(id,gtin,name_de,name_tr,price_cents) VALUES('p','4006381333931','Milch','Süt',200);
  INSERT INTO suppliers VALUES('sup','Supplier');

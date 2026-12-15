@@ -1,0 +1,11 @@
+[
+  "schema.sql",
+  "management-schema.sql",
+  "governance-schema.sql",
+  "warehouse-schema.sql",
+  "receipt-detail-schema.sql",
+  "location-schema.sql",
+  "hold-schema.sql",
+  "observation-schema.sql",
+  "receipt-followup-schema.sql"
+]

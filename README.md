@@ -4,7 +4,7 @@ Modular development prototype. Not production-ready; no live customer data.
 - packages/core: shared calendar, quantities, money, lot-date rules.
 - packages/domain: business workflows.
 - packages/integration: read-only import previews.
-- packages/storage: SQLite schema, applied in order: schema, management, governance, warehouse.
+- packages/storage: SQLite schema, ordered by schema-files.json and schema-loader.mjs.
 - apps/preview: isolated demo, not connected to stock data.
 - tests: Node and SQLite checks. Run node scripts/check-architecture.mjs, node --test tests/*.test.mjs, then both Python schema tests.
 

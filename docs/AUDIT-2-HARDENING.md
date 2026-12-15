@@ -1,0 +1,6 @@
+# Second audit follow-up
+- Partial stock quarantine, separate physical/held/sellable state, held quantity guard for allocation and ledger. Warehouse can hold; manager releases or disposes. Shelf moves, holds, releases increment lot version.
+- Receipt observations and changes preserved; review queue exposes scoped evidence, previous approval cannot be used after a changed observation. Same observation reapproval is replay-safe. Review outbox is a local queue, not delivery.
+- Split untouched receipt lines into lots before scanning; sum preserved and split history stored. Shortages can be linked to later accepted supplier receipts without adding stock again. Different supplier lots are not automatically returned. Per-receipt cost evidence; homogeneous known costs flow to waste and margin, mixed cost stays unknown.
+- SSCC registration on draft receipt, scoped unique code and safe replay; different receipt returns duplicate status. Not proof of physical contents; receipt and product scan still separate.
+- SQL modularized with manifest, tests use shared loader. Real authentication, multiple-device synchronization, notification delivery, OCR, external POS, and multi-connection stress testing remain. No live DB or migration deployed. Current approval and incident changes are local workflows, not network events delivered to managers.

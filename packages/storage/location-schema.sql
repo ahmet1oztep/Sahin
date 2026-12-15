@@ -1,0 +1,16 @@
+-- Location allocation is a subset of the physical lot balance.
+CREATE TABLE store_locations(store_id TEXT NOT NULL REFERENCES stores(id),code TEXT NOT NULL,kind TEXT NOT NULL CHECK(kind IN('warehouse','shelf')),active INTEGER NOT NULL DEFAULT 1 CHECK(active IN(0,1)),PRIMARY KEY(store_id,code));
+CREATE TRIGGER location_insert_guard BEFORE INSERT ON lot_locations WHEN typeof(NEW.qty)!='integer' OR NOT EXISTS(SELECT 1 FROM lots l JOIN store_locations s ON s.store_id=l.store_id AND s.code=NEW.location_code WHERE l.id=NEW.lot_id AND s.active=1) OR NEW.qty+COALESCE((SELECT SUM(qty) FROM lot_locations WHERE lot_id=NEW.lot_id),0)>(SELECT qty FROM lots WHERE id=NEW.lot_id) BEGIN SELECT RAISE(ABORT,'invalid location allocation'); END;
+CREATE TRIGGER location_update_guard BEFORE UPDATE ON lot_locations WHEN NEW.lot_id!=OLD.lot_id OR NEW.location_code!=OLD.location_code OR typeof(NEW.qty)!='integer' OR NEW.qty+COALESCE((SELECT SUM(qty) FROM lot_locations WHERE lot_id=NEW.lot_id AND location_code!=OLD.location_code),0)>(SELECT qty FROM lots WHERE id=NEW.lot_id) BEGIN SELECT RAISE(ABORT,'invalid location allocation'); END;
+CREATE TRIGGER lot_allocations_guard BEFORE UPDATE OF qty ON lots WHEN NEW.qty<COALESCE((SELECT SUM(qty) FROM lot_locations WHERE lot_id=OLD.id),0) BEGIN SELECT RAISE(ABORT,'allocated stock exceeds balance'); END;
+CREATE TABLE warehouse_operations(
+ id TEXT PRIMARY KEY,lot_id TEXT NOT NULL REFERENCES lots(id),kind TEXT NOT NULL CHECK(kind IN('move','dispose','supplier_return')),
+ qty INTEGER NOT NULL CHECK(typeof(qty)='integer' AND qty>0),from_location TEXT,to_location TEXT,
+ receipt_line_id TEXT REFERENCES receipt_lines(id),stock_event_id TEXT UNIQUE REFERENCES stock_events(id),
+ reason_code TEXT NOT NULL,actor_id TEXT NOT NULL REFERENCES staff(id),at_utc TEXT NOT NULL,request_hash TEXT NOT NULL,
+ CHECK((kind='move' AND stock_event_id IS NULL AND receipt_line_id IS NULL AND from_location IS NOT to_location) OR (kind='dispose' AND stock_event_id IS NOT NULL AND receipt_line_id IS NULL AND to_location IS NULL) OR (kind='supplier_return' AND stock_event_id IS NOT NULL AND receipt_line_id IS NOT NULL AND to_location IS NULL)));
+CREATE INDEX warehouse_return_line ON warehouse_operations(receipt_line_id);
+CREATE TRIGGER warehouse_operation_event BEFORE INSERT ON warehouse_operations WHEN NEW.kind!='move' AND NOT EXISTS(SELECT 1 FROM stock_events e WHERE e.id=NEW.stock_event_id AND e.lot_id=NEW.lot_id AND e.delta=-NEW.qty AND e.kind=CASE NEW.kind WHEN 'dispose' THEN 'DISPOSAL' ELSE 'SUPPLIER_RETURN' END) BEGIN SELECT RAISE(ABORT,'wrong disposition event'); END;
+CREATE TRIGGER warehouse_return_scope BEFORE INSERT ON warehouse_operations WHEN NEW.kind='supplier_return' AND NOT EXISTS(SELECT 1 FROM receipt_lines l WHERE l.id=NEW.receipt_line_id AND l.status='accepted' AND l.lot_id=NEW.lot_id AND l.received_qty>=NEW.qty+COALESCE((SELECT SUM(qty) FROM warehouse_operations WHERE receipt_line_id=l.id AND kind='supplier_return'),0)) BEGIN SELECT RAISE(ABORT,'return exceeds receipt'); END;
+CREATE TRIGGER warehouse_operation_no_update BEFORE UPDATE ON warehouse_operations BEGIN SELECT RAISE(ABORT,'immutable warehouse operation'); END;
+CREATE TRIGGER warehouse_operation_no_delete BEFORE DELETE ON warehouse_operations BEGIN SELECT RAISE(ABORT,'immutable warehouse operation'); END;

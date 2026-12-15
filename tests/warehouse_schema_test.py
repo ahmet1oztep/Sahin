@@ -1,7 +1,8 @@
 import sqlite3
 from pathlib import Path
 db=sqlite3.connect(":memory:")
-for f in ["schema.sql","management-schema.sql","governance-schema.sql","warehouse-schema.sql"]:
+import json
+for f in json.loads(Path("packages/storage/schema-files.json").read_text()):
     db.executescript(Path("packages/storage",f).read_text())
 db.executescript("""
 INSERT INTO stores(id,name) VALUES('s1','One'),('s2','Two');

@@ -1,12 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
-import { readFileSync } from "node:fs";
+import { loadSchema } from "../packages/storage/schema-loader.mjs";
 import { createReceiptDraft,receiptSummary,rejectReceiptLine,closeReceipt } from "../packages/storage/receipt-drafts.mjs";
 import { approveReceiptLine,postReceiptLine } from "../packages/storage/receipt-service.mjs";
 function fixture(){
  const db=new DatabaseSync(":memory:");
- for(const f of ["schema.sql","management-schema.sql","governance-schema.sql","warehouse-schema.sql"])db.exec(readFileSync(new URL("../packages/storage/"+f,import.meta.url),"utf8"));
+ loadSchema(db);
  db.exec(`INSERT INTO stores(id,name) VALUES('s','Store');
  INSERT INTO products(id,gtin,name_de,name_tr,price_cents) VALUES('p','4006381333931','Milch','Süt',200);
  INSERT INTO receiving_profiles(product_id,date_kind) VALUES('p','USE');
@@ -87,5 +87,19 @@ test("partition into two lots and settle a later shortage; cost evidence propaga
   settleShortage(db,settle);assert.equal(settleShortage(db,settle).replayed,true);
   assert.equal(listShortages(db,{actorId:"m",storeId:"s"}).length,0);
   assert.equal(db.prepare("SELECT SUM(qty) n FROM lots").get().n,12);
+ }finally{db.close();}
+});
+
+import { registerLogisticUnit } from "../packages/storage/logistics-service.mjs";
+import { validCheckDigit } from "../packages/domain/barcode.mjs";
+test("SSCC replay is safe and another delivery cannot register the same logistic unit",()=>{
+ const {db,at}=fixture();try{
+ const make=externalRef=>createReceiptDraft(db,{actorId:"w",storeId:"s",supplierId:"sup",externalRef,lines:[{productId:"p",quantity:12}],at}).receiptId;
+ const prefix="12345678901234567",code=Array.from({length:10},(_,i)=>prefix+i).find(validCheckDigit);
+ const req={actorId:"w",receiptId:make("sscc1"),receiptVersion:1,scan:code,at};
+ assert.equal(registerLogisticUnit(db,req).status,"registered");
+ assert.equal(registerLogisticUnit(db,req).replayed,true);
+ assert.equal(registerLogisticUnit(db,{...req,receiptId:make("sscc2")}).status,"duplicate");
+ assert.equal(db.prepare("SELECT COUNT(*) n FROM logistics_units").get().n,1);
  }finally{db.close();}
 });

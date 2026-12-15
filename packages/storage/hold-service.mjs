@@ -1,5 +1,6 @@
 // Quarantine commands are atomic, scoped and replay-safe.
 import { createHash } from "node:crypto";
+import { knownUnitCost } from "./receipt-costs.mjs";
 import { transaction, actorFromDb, writeAudit, outbox, requireClock, businessDay } from "./db-helpers.mjs";
 import { locationQty, unallocated, adjustLocation, heldQty, bumpLotVersion } from "./locations.mjs";
 import { requirePermission } from "../domain/permissions.mjs";
@@ -38,7 +39,7 @@ export function holdOperation(db,r){
    if(kind==="dispose"){
     eventId="hold:"+id;
     db.prepare("INSERT INTO stock_events(id,lot_id,kind,delta,created_at) VALUES(?,?,?,?,?)").run(eventId,lotId,"DISPOSAL",-quantity,r.at);
-    const cost=db.prepare("SELECT net_cost_cents FROM lot_costs WHERE lot_id=?").get(lotId)?.net_cost_cents??null;
+    const cost=knownUnitCost(db,lotId);
     db.prepare("INSERT INTO waste_details VALUES(?,?,?)").run(eventId,reasonCode,cost);
    }else bumpLotVersion(db,lotId);
   }
