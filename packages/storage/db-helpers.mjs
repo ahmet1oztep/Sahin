@@ -37,3 +37,10 @@ export function outbox(db,{id,storeId,type,targetId,payload,at}) {
 export function requireClock(at) {
   if(typeof at!=="string"||!at.endsWith("Z")||!Number.isFinite(Date.parse(at)))throw Error("INVALID_CLOCK");
 }
+
+// Read-only snapshots do not acquire a reserved writer lock.
+export function readSnapshot(db,operation){
+ db.exec("BEGIN DEFERRED");
+ try{const result=operation();db.exec("COMMIT");return result;}
+ catch(error){db.exec("ROLLBACK");throw error;}
+}

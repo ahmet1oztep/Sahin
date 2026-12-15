@@ -14,7 +14,7 @@ export function buildWarehouseTasks({lots,receipts=[],shortages=[],counts=[],asO
   if(a.available>0&&a.daysLeft!==null&&a.daysLeft<=watchDays)add("expiry_check",l.id,a.daysLeft<=1?1:3,{quantity:a.available,expiryDate:l.expiryDate});
   if(a.available>0&&l.unallocated>0)add("putaway",l.id,4,{quantity:Math.min(l.unallocated,a.available)});
  }
- for(const r of receipts)add("receipt_review",r.id,2,{quantity:r.pending});
+ for(const r of receipts)add(r.pending?"receipt_review":"receipt_close",r.id,2,{quantity:r.pending});
  for(const s of shortages)add("shortage_followup",s.line_id,3,{quantity:s.remaining_qty});
  for(const c of counts)add("count_review",c.id,2,{quantity:Math.abs(c.physical_qty-c.recorded_qty)});
  return tasks.sort((a,b)=>a.priority-b.priority||a.key.localeCompare(b.key));

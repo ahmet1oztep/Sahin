@@ -9,4 +9,4 @@ CREATE TABLE lot_costs(lot_id TEXT PRIMARY KEY REFERENCES lots(id),net_cost_cent
 CREATE TABLE suppliers(id TEXT PRIMARY KEY,name TEXT NOT NULL);
 CREATE TABLE supplier_deliveries(id TEXT PRIMARY KEY,supplier_id TEXT NOT NULL REFERENCES suppliers(id),lot_id TEXT NOT NULL REFERENCES lots(id),ordered_date TEXT NOT NULL,promised_date TEXT,received_date TEXT NOT NULL,received_qty INTEGER NOT NULL CHECK(received_qty>0));
 CREATE TABLE waste_details(event_id TEXT PRIMARY KEY REFERENCES stock_events(id),reason TEXT NOT NULL CHECK(reason IN('expiry','damage','other')),net_cost_cents INTEGER CHECK(net_cost_cents>=0));
-CREATE TABLE stock_counts(id TEXT PRIMARY KEY,lot_id TEXT NOT NULL REFERENCES lots(id),counted_at TEXT NOT NULL,recorded_qty INTEGER NOT NULL CHECK(recorded_qty>=0),physical_qty INTEGER NOT NULL CHECK(physical_qty>=0));
+CREATE TABLE stock_counts(id TEXT PRIMARY KEY,lot_id TEXT NOT NULL REFERENCES lots(id),counted_at TEXT NOT NULL,recorded_qty INTEGER NOT NULL CHECK(typeof(recorded_qty)='integer' AND recorded_qty>=0),physical_qty INTEGER NOT NULL CHECK(typeof(physical_qty)='integer' AND physical_qty>=0));

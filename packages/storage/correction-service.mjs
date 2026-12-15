@@ -22,6 +22,7 @@ export function reverseEntry(db,r){
   if(previous+r.quantity>Math.abs(original.delta))throw Error("CORRECTION_EXCEEDS_EVENT");
   const delta=-Math.sign(original.delta)*r.quantity,eventId="correction:"+r.id;
   db.prepare("INSERT INTO stock_events(id,lot_id,kind,delta,created_at) VALUES(?,?,'ADJUSTMENT',?,?)").run(eventId,original.lot_id,delta,r.at);
+  if(delta>0)db.prepare("DELETE FROM lot_costs WHERE lot_id=?").run(original.lot_id);
   db.prepare("INSERT INTO stock_corrections VALUES(?,?,?,?)").run(eventId,original.id,actor.id,r.reasonCode);
   db.prepare("INSERT INTO correction_commands VALUES(?,?,?,?)").run(r.id,original.lot_id,hash,eventId);
   writeAudit(db,auditEvent({id:"audit:"+eventId,actor,action:"stock.adjust",storeId:original.store_id,targetId:original.lot_id,at:r.at,before:{quantity:original.qty},after:{quantity:original.qty+delta,reasonCode:r.reasonCode},correlationId:r.id}));

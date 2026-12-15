@@ -39,6 +39,8 @@ export function recordCount(db,r){
   const recorded=scopeQuantity(db,lot,scope,location);
   db.prepare("INSERT INTO stock_counts VALUES(?,?,?,?,?)").run(r.id,lot.id,r.at,recorded,r.physical);
   db.prepare("INSERT INTO count_evidence VALUES(?,?,?,?,?,?)").run(r.id,lot.version,scope,location,actor.id,fingerprint);
+  const old=db.prepare("SELECT c.id FROM stock_counts c JOIN count_evidence e ON e.count_id=c.id LEFT JOIN count_decisions d ON d.count_id=c.id WHERE c.lot_id=? AND e.scope_kind=? AND e.location_code IS ? AND c.id!=? AND d.count_id IS NULL").all(lot.id,scope,location,r.id);
+  for(const x of old){db.prepare("INSERT INTO count_decisions VALUES(?,?,?,?,?,NULL)").run(x.id,"superseded",actor.id,r.at,"new_count");writeAudit(db,auditEvent({id:"superseded:"+x.id,actor,action:"stock.count",storeId:lot.store_id,targetId:lot.id,at:r.at,after:{status:"superseded"},correlationId:r.id}));}
   const difference=r.physical-recorded;
   if(!difference)db.prepare("INSERT INTO count_decisions VALUES(?,?,?,?,?,NULL)").run(r.id,"matched",actor.id,r.at,"matched");
   writeAudit(db,auditEvent({id:"count:"+r.id,actor,action:"stock.count",storeId:lot.store_id,targetId:lot.id,at:r.at,before:{quantity:recorded},after:{quantity:r.physical,status:difference?"review":"matched",fromLocation:location},correlationId:r.id}));
@@ -53,7 +55,7 @@ export function decideCount(db,r){
   if(!c)throw Error("COUNT_NOT_FOUND");
   const lot=lotById(db,c.lot_id),actor=actorFromDb(db,r.actorId);
   requirePermission(actor,"stock.adjust",lot.store_id);
-  if(!["approved","rejected"].includes(r.decision)||!["count_difference","recount_required","entry_error"].includes(r.reasonCode))throw Error("INVALID_DECISION");
+  if(!["approved","rejected"].includes(r.decision)||!(r.decision==="approved"?["count_difference","entry_error"]:["recount_required","entry_error"]).includes(r.reasonCode))throw Error("INVALID_DECISION");
   const prior=db.prepare("SELECT * FROM count_decisions WHERE count_id=?").get(c.id);
   if(prior){if(prior.decision!==r.decision||prior.reason_code!==r.reasonCode)throw Error("DECISION_CONFLICT");return {eventId:prior.event_id,replayed:true};}
   const delta=c.physical_qty-c.recorded_qty;
@@ -64,6 +66,7 @@ export function decideCount(db,r){
    if(delta<0&&c.scope_kind==="location")adjustLocation(db,lot.id,c.location_code,delta);
    db.prepare("INSERT INTO stock_events(id,lot_id,kind,delta,created_at) VALUES(?,?,'ADJUSTMENT',?,?)").run(eventId,lot.id,delta,r.at);
    if(delta>0&&c.scope_kind==="location")adjustLocation(db,lot.id,c.location_code,delta);
+   if(delta>0)db.prepare("DELETE FROM lot_costs WHERE lot_id=?").run(lot.id);
   }
   db.prepare("INSERT INTO count_decisions VALUES(?,?,?,?,?,?)").run(c.id,r.decision,actor.id,r.at,r.reasonCode,eventId);
   writeAudit(db,auditEvent({id:"count-decision:"+c.id,actor,action:"stock.adjust",storeId:lot.store_id,targetId:lot.id,at:r.at,before:{quantity:lot.qty},after:{quantity:lot.qty+(eventId?delta:0),status:r.decision,reasonCode:r.reasonCode},correlationId:c.id}));

@@ -8,8 +8,9 @@ import { resolveReceiptFindings } from "./receipt-findings.mjs";
 const idOk=s=>typeof s==="string"&&/^[A-Za-z0-9._-]{1,80}$/.test(s);
 const positive=n=>Number.isSafeInteger(n)&&n>0;
 
-export function createReceiptDraft(db,{actorId,storeId,supplierId,externalRef,lines,at,importEvidence=null}){
- return transaction(db,()=>{
+export function createReceiptDraft(db,request){return transaction(db,()=>createReceiptDraftInTransaction(db,request));}
+// Internal adapter only; caller must own the write transaction.
+export function createReceiptDraftInTransaction(db,{actorId,storeId,supplierId,externalRef,lines,at,importEvidence=null}){
   requireClock(at);
   const actor=actorFromDb(db,actorId);
   requirePermission(actor,"stock.receive",storeId);
@@ -23,6 +24,7 @@ export function createReceiptDraft(db,{actorId,storeId,supplierId,externalRef,li
   const prior=db.prepare("SELECT r.id,d.content_hash FROM receipts r JOIN receipt_documents d ON d.receipt_id=r.id WHERE r.store_id=? AND r.supplier_id=? AND r.external_ref=?").get(storeId,supplierId,ref);
   if(prior){
    if(prior.content_hash!==hash)throw Error("DOCUMENT_CONFLICT");
+    if(importEvidence){const old=db.prepare("SELECT * FROM receipt_import_evidence WHERE receipt_id=?").get(prior.id);if(!old||old.source_hash!==importEvidence.sourceHash||old.mapping_json!==JSON.stringify(importEvidence.mapping))throw Error("IMPORT_SOURCE_CONFLICT");}
    return {receiptId:prior.id,replayed:true};
   }
   const receiptId=randomUUID();
@@ -42,7 +44,6 @@ export function createReceiptDraft(db,{actorId,storeId,supplierId,externalRef,li
   }
   writeAudit(db,auditEvent({id:"draft:"+receiptId,actor,action:"receipt.create",storeId,targetId:receiptId,at,after:{status:"draft"},correlationId:receiptId}));
   return {receiptId,replayed:false};
- });
 }
 export function receiptSummary(db,{actorId,receiptId}){
  const r=db.prepare("SELECT * FROM receipts WHERE id=?").get(receiptId);
