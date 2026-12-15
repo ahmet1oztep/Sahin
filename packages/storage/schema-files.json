@@ -7,5 +7,6 @@
   "location-schema.sql",
   "hold-schema.sql",
   "observation-schema.sql",
-  "receipt-followup-schema.sql"
+  "receipt-followup-schema.sql",
+  "count-schema.sql"
 ]
