@@ -1,6 +1,6 @@
 // Audit event contract. Persist with the related business mutation in one transaction.
 import {requirePermission} from "./permissions.mjs";
-const actions=Object.freeze({"receipt.create":"receipt","receipt.reject":"receipt","receipt.close":"receipt","stock.hold":"lot","stock.release":"lot","stock.move":"lot","stock.dispose":"lot","stock.supplier_return":"lot","receipt.approve":"receipt","stock.receive":"lot","stock.count":"lot","stock.adjust":"lot","sale.record":"sale","campaign.propose":"campaign","campaign.approve":"campaign","campaign.publish":"campaign","campaign.cancel":"campaign","settings.manage":"settings","users.manage":"user","stores.manage":"store"});
+const actions=Object.freeze({"receipt.create":"receipt","receipt.reject":"receipt","receipt.close":"receipt","stock.hold":"lot","stock.release":"lot","stock.move":"lot","stock.dispose":"lot","stock.supplier_return":"lot","receipt.approve":"receipt","stock.receive":"lot","stock.count":"lot","stock.adjust":"lot","sale.record":"sale","sale.reconcile":"sale","campaign.propose":"campaign","campaign.approve":"campaign","campaign.publish":"campaign","campaign.cancel":"campaign","settings.manage":"settings","users.manage":"user","stores.manage":"store"});
 const allowedFields=new Set(["quantity","priceCents","discountPercent","status","role","active","storeId","mode","expiryDate","dateKind","reasonCode","heldQty","fromLocation","toLocation"]);
 function safeSnapshot(value){
  if(value==null)return null;

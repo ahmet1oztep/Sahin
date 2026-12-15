@@ -10,8 +10,9 @@ export function normalizePosEvent(r){
  return r.lines.map(l=>{
   if(!idOk(l.lineRef)||seen.has(l.lineRef)||!positiveInteger(l.quantity))throw Error("INVALID_POS_LINE");seen.add(l.lineRef);
   if(r.kind==="return"){
-   if(!idOk(l.allocationId)||typeof l.batchCode!=="string"||!l.batchCode||l.batchCode.length>80)throw Error("INVALID_RETURN_LINE");
-   return {lineRef:l.lineRef,quantity:l.quantity,allocationId:l.allocationId,batchCode:l.batchCode};
+   const direct=idOk(l.allocationId),external=idOk(l.originalExternalId)&&idOk(l.originalLineRef);
+   if(direct===external||typeof l.batchCode!=="string"||!l.batchCode||l.batchCode.length>80)throw Error("INVALID_RETURN_LINE");
+   return {lineRef:l.lineRef,quantity:l.quantity,allocationId:direct?l.allocationId:null,originalExternalId:external?l.originalExternalId:null,originalLineRef:external?l.originalLineRef:null,batchCode:l.batchCode};
   }
   if(typeof l.barcode!=="string"||!l.barcode||l.barcode.length>256||!["gtin","internal"].includes(l.codeKind??"gtin")||l.batchCode!=null&&(typeof l.batchCode!=="string"||!l.batchCode||l.batchCode.length>80))throw Error("INVALID_SALE_LINE");
   return {lineRef:l.lineRef,quantity:l.quantity,barcode:l.barcode,codeKind:l.codeKind??"gtin",batchCode:l.batchCode??null};

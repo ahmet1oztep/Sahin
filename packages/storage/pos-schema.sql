@@ -14,3 +14,22 @@ CREATE TRIGGER pos_allocations_no_update BEFORE UPDATE ON pos_allocations BEGIN 
 CREATE TRIGGER pos_allocations_no_delete BEFORE DELETE ON pos_allocations BEGIN SELECT RAISE(ABORT,'immutable POS record'); END;
 CREATE TRIGGER pos_returns_no_update BEFORE UPDATE ON pos_returns BEGIN SELECT RAISE(ABORT,'immutable POS record'); END;
 CREATE TRIGGER pos_returns_no_delete BEFORE DELETE ON pos_returns BEGIN SELECT RAISE(ABORT,'immutable POS record'); END;
+
+-- Original result never changes; manager retries append immutable decisions.
+CREATE TABLE pos_review_attempts(
+ id TEXT PRIMARY KEY,event_id TEXT NOT NULL REFERENCES pos_events(id),revision INTEGER NOT NULL CHECK(typeof(revision)='integer' AND revision>0),
+ actor_id TEXT NOT NULL REFERENCES staff(id),at_utc TEXT NOT NULL,status TEXT NOT NULL CHECK(status IN('posted','review')),reason_code TEXT,
+ UNIQUE(event_id,revision),CHECK((status='review')=(reason_code IS NOT NULL)));
+CREATE TRIGGER pos_attempt_guard BEFORE INSERT ON pos_review_attempts WHEN
+ NOT EXISTS(SELECT 1 FROM pos_results WHERE event_id=NEW.event_id AND status='review')
+ OR EXISTS(SELECT 1 FROM pos_review_attempts WHERE event_id=NEW.event_id AND status='posted')
+ OR NEW.revision!=1+COALESCE((SELECT MAX(revision) FROM pos_review_attempts WHERE event_id=NEW.event_id),0)
+ BEGIN SELECT RAISE(ABORT,'invalid review revision'); END;
+CREATE TRIGGER pos_attempt_no_update BEFORE UPDATE ON pos_review_attempts BEGIN SELECT RAISE(ABORT,'immutable review'); END;
+CREATE TRIGGER pos_attempt_no_delete BEFORE DELETE ON pos_review_attempts BEGIN SELECT RAISE(ABORT,'immutable review'); END;
+CREATE VIEW pos_current_results AS
+ SELECT r.event_id,r.status,r.reason_code,r.decided_at,0 revision FROM pos_results r
+ WHERE NOT EXISTS(SELECT 1 FROM pos_review_attempts a WHERE a.event_id=r.event_id)
+ UNION ALL
+ SELECT a.event_id,a.status,a.reason_code,a.at_utc,a.revision FROM pos_review_attempts a
+ WHERE a.revision=(SELECT MAX(x.revision) FROM pos_review_attempts x WHERE x.event_id=a.event_id);

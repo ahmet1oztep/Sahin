@@ -58,3 +58,37 @@ test("unauthorized source, role and cross-store reject; prior-day event held for
  assert.equal(ingestPosEvent(db,{...req,occurredAt:"2026-12-14T10:00:00Z"}).reason,"event_time_review");assert.equal(qty(db,"a"),5);
  }finally{db.close();}
 });
+
+import { retryPosReview } from "../packages/storage/pos-review-service.mjs";
+import { importPosDocument } from "../packages/storage/pos-adapter-service.mjs";
+test("manager retries immutable review after stock corrected; original replay sees latest result",()=>{
+ const db=fixture();try{
+ const r={...req,lines:[{...req.lines[0],quantity:12}]};
+ const pending=ingestPosEvent(db,r);assert.equal(pending.status,"review");
+ const review={id:"retry1",eventId:pending.eventId,actorId:"m",expectedRevision:0,at};
+ assert.throws(()=>retryPosReview(db,{...review,actorId:"c"}),/FORBIDDEN/);
+ assert.equal(retryPosReview(db,review).status,"review");
+ db.prepare("INSERT INTO stock_events(id,lot_id,kind,delta) VALUES('extra','b','RECEIPT',3)").run();
+ assert.throws(()=>retryPosReview(db,{...review,id:"stale"}),/STALE_OR_RESOLVED/);
+ const done={...review,id:"retry2",expectedRevision:1};
+ assert.equal(retryPosReview(db,done).status,"posted");
+ assert.equal(retryPosReview(db,done).replayed,true);
+ assert.equal(ingestPosEvent(db,r).status,"posted");
+ assert.equal(posReviewQueue(db,{actorId:"m",storeId:"s"}).length,0);
+ assert.equal(qty(db,"b"),6);
+ assert.equal(db.prepare("SELECT status FROM pos_results").get().status,"review");
+ }finally{db.close();}
+});
+test("standard POS adapter ignores cancelled basket and returns by external document and line",()=>{
+ const db=fixture();try{
+ const ctx={actorId:"c",storeId:"s",sourceId:"pos1",at};
+ const document={id:"D1",status:"finalized",kind:"sale",occurredAt:at,lines:[{id:"L1",barcode:"4006381333931",quantity:4,batchCode:"A"}]};
+ assert.equal(importPosDocument(db,{...document,status:"cancelled"},ctx).ignored,true);
+ assert.equal(qty(db,"a"),5);
+ assert.equal(importPosDocument(db,document,ctx).status,"posted");
+ const ret={id:"R1",status:"finalized",kind:"return",occurredAt:at,lines:[{id:"L1",originalDocumentId:"D1",originalLineId:"L1",batchCode:"A",quantity:4}]};
+ assert.equal(importPosDocument(db,ret,ctx).status,"posted");
+ assert.equal(qty(db,"a"),5);assert.equal(db.prepare("SELECT qty FROM lot_held WHERE lot_id='a'").get().qty,4);
+ assert.equal(importPosDocument(db,{...ret,id:"R2"},ctx).reason,"return_exceeds_sale");
+ }finally{db.close();}
+});
