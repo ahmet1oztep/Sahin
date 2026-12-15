@@ -13,5 +13,6 @@
   "receipt-import-schema.sql",
   "pos-schema.sql",
   "pos-integrity-schema.sql",
-  "campaign-publication-schema.sql"
+  "campaign-publication-schema.sql",
+  "stock-transfer-schema.sql"
 ]
