@@ -18,7 +18,7 @@ export default {async fetch(request,env){
  if(url.pathname==="/warehouse"){
   let result=null;
   if(request.method==="POST"){if(request.headers.get("Origin")!==url.origin)return new Response("Forbidden",{status:403,headers});if(!request.headers.get("Content-Type")?.startsWith("application/x-www-form-urlencoded"))return new Response("Unsupported media type",{status:415,headers});const body=await request.text();if(body.length>4096)return new Response("Too large",{status:413,headers});result=warehousePreview(new URLSearchParams(body));}
-  return new Response(request.method==="HEAD"?null:renderWarehouse({lang,...choice,result}),{headers:{...headers,"Content-Type":"text/html; charset=utf-8"}});
+  return new Response(request.method==="HEAD"?null:renderWarehouse({lang,...choice,screen:url.searchParams.get("screen"),result}),{headers:{...headers,"Content-Type":"text/html; charset=utf-8"}});
  }
  if(url.pathname==="/import"){let args={lang,...choice};if(request.method==="POST"){if(request.headers.get("Origin")!==url.origin)return new Response("Forbidden",{status:403,headers});if(!request.headers.get("Content-Type")?.startsWith("application/x-www-form-urlencoded"))return new Response("Unsupported media type",{status:415,headers});const body=await request.text();if(body.length>220000)return new Response("Too large",{status:413,headers});const form=new URLSearchParams(body);args={lang,...choice,raw:form.get("csv")||"",mapping:Object.fromEntries(["externalId","barcode","name","price"].map(k=>[k,(form.get(k)||"").slice(0,120)])),submitted:true};}return new Response(request.method==="HEAD"?null:renderImport(args),{headers:{...headers,"Content-Type":"text/html; charset=utf-8"}});}
 

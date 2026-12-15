@@ -1,0 +1,2 @@
+# Warehouse operation-first revision
+Home is a six-tile launcher, no reports, forms, inventory lists or task count. Shelf, receipt, scan, tasks, count, review each open a single server-rendered screen; home/back link; POST result stays on its operation. Design/theme/language changes preserve screen, per-route theme preference remains independent. Touch-first 2 columns on handheld, 3 desktop/landscape; no new business features or engine changes. Existing demo boundary remains visible, real integrations pending.
