@@ -109,3 +109,13 @@ export const decisionStyles = `
 .decision-list article div:last-child { align-items:flex-end; text-align:right; }
 @media(max-width:560px) { .decision-grid { grid-template-columns:1fr; } .decision-list article { align-items:flex-start; } }
 `;
+
+// Narrow desktop windows and touch-sized screens share the same responsive layout.
+export const viewportStyles = `
+main { width:100%; min-width:0; }
+.panel,.decision-card,.tile,.stats div { min-width:0; overflow-wrap:anywhere; }
+.table-wrap { max-width:100%; overscroll-behavior-inline:contain; }
+form { max-width:100%; }
+form label { max-width:100%; }
+@media (max-width:440px) { main { padding:8px; } .tiles, body[data-role=manager] .tiles { grid-template-columns:repeat(2,minmax(0,1fr)); } .tile { padding:8px; } .stats div { flex-basis:100%; } .meta { gap:6px; } .decision-list article { flex-wrap:wrap; } .decision-list article div:last-child { align-items:flex-start; text-align:left; } }
+`;

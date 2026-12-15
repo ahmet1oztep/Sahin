@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'">
+  <title>Şahin</title>
+  <link rel="stylesheet" href="shell.css">
+  <script src="shell.js" defer></script>
+</head>
+<body>
+  <header class="titlebar">
+    <div class="brand" aria-label="Şahin"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M4 7 16 12 28 7 23 18 16 25 9 18Z" fill="currentColor"/><path d="m10 11 6 4 6-4-6 8Z" fill="#14232c"/></svg><strong>ŞAHİN</strong><span class="product">MARKET</span></div>
+    <div class="drag-space"></div>
+    <div class="tools">
+      <span id="status-dot" aria-hidden="true"></span>
+      <button id="disconnect" data-command="disconnect" title="Bağlantıyı kes / Trennen" aria-label="Bağlantıyı kes / Trennen" disabled><svg viewBox="0 0 24 24"><path d="M8 12h8M12 8v8M6 4h12v16H6z"/></svg></button>
+      <button id="reload" data-command="reload" title="Yenile / Aktualisieren" aria-label="Yenile / Aktualisieren" disabled><svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2 6M20 4v7h-7"/></svg></button>
+    </div>
+    <div class="window-controls">
+      <button data-command="minimize" title="Simge durumuna küçült / Minimieren" aria-label="Simge durumuna küçült / Minimieren"><svg viewBox="0 0 24 24"><path d="M6 12h12"/></svg></button>
+      <button id="maximize" data-command="maximize" title="Büyüt / Maximieren" aria-label="Büyüt / Maximieren"><svg viewBox="0 0 24 24"><path id="maximize-icon" d="M6 6h12v12H6z"/></svg></button>
+      <button class="close" data-command="close" title="Kapat / Schließen" aria-label="Kapat / Schließen"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
+    </div>
+  </header>
+  <main id="connection">
+    <section class="connection-card">
+      <p class="eyebrow">ŞAHİN · MARKET</p>
+      <h1 id="headline">Mağazana bağlan</h1>
+      <p id="intro">Kurulu Şahin yerel sunucusunun adresini ve personel bilgilerini gir.</p>
+      <form id="connect-form">
+        <label><span id="address-label">Sunucu adresi</span><input id="address" type="url" value="http://127.0.0.1:8781" required autocomplete="off" maxlength="2048"></label>
+        <label><span id="actor-label">Personel kodu</span><input id="actor" required autocomplete="username" maxlength="64"></label>
+        <label><span id="token-label">Erişim anahtarı</span><input id="token" type="password" required autocomplete="off" maxlength="256"></label>
+        <label><span id="lang-label">Dil / Sprache</span><select id="language"><option value="tr">Türkçe</option><option value="de">Deutsch</option></select></label>
+        <button id="connect" type="submit">Bağlan</button>
+        <p id="feedback" role="status" aria-live="polite"></p>
+      </form>
+      <small id="note">Bağlantıyı kapatmak sunucuyu durdurmaz. Anahtar diske kaydedilmez.</small>
+    </section>
+  </main>
+</body>
+</html>

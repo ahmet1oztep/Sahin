@@ -1,0 +1,32 @@
+/* Native shell only; the existing server controls its own content and themes. */
+:root { color-scheme: dark; font: 14px "Segoe UI", system-ui, sans-serif; background: #101820; color: #e8f0f2; }
+* { box-sizing: border-box; }
+body { margin: 0; }
+.titlebar { height: 48px; display: flex; align-items: center; background: #182830; border-bottom: 1px solid #31464d; user-select: none; -webkit-app-region: drag; }
+.brand { display: flex; align-items: center; gap: 8px; padding: 0 12px; flex-shrink: 0; color: #e4c582; letter-spacing: 1.4px; }
+.brand svg { width: 27px; height: 27px; }
+.brand strong { font-size: 16px; }
+.product { font-size: 9px; color: #a5b8bb; }
+.drag-space { flex: 1; min-width: 4px; height: 100%; }
+.tools, .window-controls { display: flex; align-items: center; height: 100%; -webkit-app-region: no-drag; }
+.titlebar button { height: 100%; width: 44px; border: 0; border-radius: 0; background: transparent; color: #dce7e9; padding: 12px; cursor: pointer; }
+.titlebar button:hover { background: #ffffff16; }
+.titlebar button.close:hover { background: #b83b42; color: white; }
+.titlebar button:disabled { opacity: .35; cursor: default; }
+.titlebar button svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+#status-dot { height: 8px; width: 8px; border-radius: 50%; background: #7a8b90; margin: 0 8px; }
+body[data-connected="true"] #status-dot { background: #85c9a4; }
+body[data-native="true"] .window-controls { display: none; }
+main { height: calc(100vh - 48px); overflow: auto; display: grid; align-items: safe center; justify-items: center; padding: 20px; background: radial-gradient(ellipse at 18% 5%, #244139, #101820 62%); }
+.connection-card { width: min(100%, 420px); border: 1px solid #3d5357; background: #1b2b34; border-radius: 14px; padding: clamp(16px, 4vw, 30px); box-shadow: 0 12px 36px #0004; }
+.eyebrow { margin: 0; font-size: 10px; letter-spacing: 2px; color: #e4c582; font-weight: 700; }
+h1 { font-size: clamp(22px, 4vw, 30px); margin: 12px 0 8px; }
+p, small { color: #b5c7ca; line-height: 1.5; }
+form { display: grid; gap: 12px; margin: 20px 0 8px; }
+label { display: grid; gap: 5px; font-size: 12px; }
+input, select, form button { width: 100%; min-width: 0; min-height: 44px; border: 1px solid #4c6165; background: #101d24; color: #f0f5f5; border-radius: 6px; padding: 9px 11px; font: inherit; }
+form button { border: 0; background: #e4c582; color: #17242b; font-weight: 700; cursor: pointer; }
+button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid #f2d691; outline-offset: -2px; }
+#feedback { margin: 0; min-height: 20px; }
+@media (max-width: 480px) { .product { display: none; } .titlebar button { width: 38px; padding: 9px; } .brand { padding: 0 8px; } main { padding: 12px; } }
+@media (max-width: 340px) { .brand strong { font-size: 12px; } #status-dot { display: none; } .titlebar button { width: 32px; } }

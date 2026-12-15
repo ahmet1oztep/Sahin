@@ -1,0 +1,10 @@
+{
+  "name": "sahin-desktop",
+  "version": "1.0.0",
+  "private": true,
+  "main": "main.cjs",
+  "description": "Şahin native desktop frame for the existing staff workspace",
+  "devDependencies": {
+    "electron": "45.7.0"
+  }
+}
