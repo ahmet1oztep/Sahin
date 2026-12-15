@@ -39,6 +39,7 @@ internal static class SetupMessages {
         {"SERVICE_LOGON_FAILED",new[]{"Windows hizmet hesabıyla oturum açamadı. Hesap/politika yönetici kontrolü gerektiriyor.","Windows konnte das Dienstkonto nicht anmelden. Konto/Richtlinie durch Administrator prüfen."}},
         {"SERVICE_RESPONSE_TIMEOUT",new[]{"Windows hizmetten zamanında yanıt alamadı.","Windows hat keine rechtzeitige Dienstantwort erhalten."}},
         {"QUICK_PROFESSIONAL_EXISTS",new[]{"Mevcut market sunucusu bulundu. Verileri korumak için profesyonel kurulumu güncelleyin.","Bestehender Filialserver erkannt. Professionelle Installation aktualisieren, um Daten zu erhalten."}},
+        {"QUICK_PROFILE_REQUIRED",new[]{"Windows kullanıcı profili erişilebilir değil. Normal Windows oturumundan uygulamayı açın.","Windows-Benutzerprofil nicht verfügbar. Anwendung in einer regulären Windows-Sitzung starten."}},
         {"QUICK_LOCAL_ONLY",new[]{"Hızlı kurulum yalnız bu bilgisayarda çalışır.","Schnelleinrichtung nur auf diesem Computer."}},
         {"PASSWORD_INVALID",new[]{"En az 12 karakterli geçerli parola girin.","Gültiges Passwort mit mindestens 12 Zeichen eingeben."}},
         {"DATA_DIRECTORY_EXISTS",new[]{"Mevcut veri klasörü bulundu; silinmedi.","Vorhandener Datenordner erkannt; nicht gelöscht."}},

@@ -12,7 +12,8 @@ using Microsoft.Win32;
 
 // User-scoped installation. Never changes machine ACL, services or firewall.
 internal static class QuickInstall {
-    internal static string Root {get{return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"SahinMarketQuick");}}
+    static string UserAppData(){string path=Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);if(String.IsNullOrEmpty(path)||!Path.IsPathRooted(path))throw new IOException("QUICK_PROFILE_REQUIRED");return path;}
+    internal static string Root {get{return Path.Combine(UserAppData(),"SahinMarketQuick");}}
     internal static string Local(string root){return Path.Combine(root,"market");}
     internal static string Client(string root){return Path.Combine(root,"desktop");}
     internal static bool Configured(string root){return File.Exists(Path.Combine(Local(root),"data","config.json"));}
@@ -66,7 +67,7 @@ internal static class QuickInstall {
     internal static void OpenProfessionalClient(string package){
         // Use the new user-scoped client, not an old Program Files copy that may
         // only accept long API keys. Never move or copy the server's business data.
-        string root=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"SahinProfessionalClient");
+        string root=Path.Combine(UserAppData(),"SahinProfessionalClient");
         Directory.CreateDirectory(root);string client=Client(root);
         EnsureComponent(package,client,"client");
         var current=PayloadManifest.Read(client,"client",true,true);

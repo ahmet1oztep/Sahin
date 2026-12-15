@@ -27,7 +27,7 @@ try {
   $log=Join-Path $work 'quick-test-error.txt'
   $cred=[pscredential]::new("$env:COMPUTERNAME\$name",$secure)
   Start-Service seclogon
-  $p=Start-Process -FilePath $stagedInstaller -ArgumentList @('--check-quick-user','--quick-test-log',('"' + $log + '"')) -Credential $cred -LoadUserProfile -WorkingDirectory $package -PassThru
+  $p=Start-Process -FilePath $stagedInstaller -ArgumentList @('--check-quick-user','--quick-test-log',('"' + $log + '"'),'--quick-test-root',('"' + $work + '"')) -Credential $cred -LoadUserProfile -WorkingDirectory $package -PassThru
   if(-not $p.WaitForExit(180000)){Stop-Process -Id $p.Id -Force;throw 'Standard user smoke timeout'}
   if($p.ExitCode -ne 0){
     if(Test-Path $log){Get-Content $log}

@@ -14,9 +14,11 @@ internal static class Program {
             if(Array.IndexOf(args,"--check-quick-user")>=0){
                 using(var current=WindowsIdentity.GetCurrent())
                     if(new WindowsPrincipal(current).IsInRole(WindowsBuiltInRole.Administrator))throw new IOException("QUICK_TEST_MUST_BE_STANDARD_USER");
-                string parent=Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-                if(String.IsNullOrEmpty(parent))throw new IOException("QUICK_TEST_PROFILE_MISSING");
-                Directory.CreateDirectory(parent);
+                // A CI secondary-logon identity may have no initialized shell profile. Its
+                // isolated writable fixture is explicitly provisioned by the runner.
+                int fixture=Array.IndexOf(args,"--quick-test-root");
+                if(fixture<0||fixture+1>=args.Length||!Path.IsPathRooted(args[fixture+1]))throw new IOException("QUICK_TEST_ROOT_REQUIRED");
+                string parent=Path.GetFullPath(args[fixture+1]);Directory.CreateDirectory(parent);
                 string temp=Path.Combine(parent,"Temp");Directory.CreateDirectory(temp);
                 Environment.SetEnvironmentVariable("TEMP",temp);Environment.SetEnvironmentVariable("TMP",temp);
                 QuickInstallSelfTest.Run(root,parent);return 0;
