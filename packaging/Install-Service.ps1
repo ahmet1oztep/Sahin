@@ -1,5 +1,5 @@
 # Run elevated, after completing first-time setup and closing the console server.
-param([switch]$Remove)
+param([switch]$Remove,[switch]$Confirmed)
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
 $kind = (Get-Content (Join-Path $root 'runtime-kind.txt') -Raw).Trim()
@@ -32,7 +32,11 @@ if ((Get-Item -LiteralPath $data).Attributes -band [IO.FileAttributes]::ReparseP
 if (Get-ChildItem -LiteralPath $data -Recurse -Force | Where-Object { $_.Attributes -band [IO.FileAttributes]::ReparsePoint } | Select-Object -First 1) { throw 'Data directory contains a reparse point' }
 $cfg = Get-Content (Join-Path $data 'config.json') -Raw | ConvertFrom-Json
 if ($cfg.storeId -eq 'demo' -or $cfg.storeKeyEnvs.demo -or $cfg.recoveryPending) { throw 'Use a real, non-recovery installation' }
-if ((Read-Host "Install $name automatic Windows service and restrict its data ACL? Type INSTALL") -ne 'INSTALL') { return }
+if ($Confirmed) {
+ foreach ($path in @($cfg.tlsKey,$cfg.tlsCert,$cfg.email.apiKeyFile,$cfg.email.consentKeyFile,$cfg.transfer.keyFile)) {
+  if ($path -and !([IO.Path]::GetFullPath($path).StartsWith(($data+'\'),[StringComparison]::OrdinalIgnoreCase))) { throw 'External file approval requires interactive mode' }
+ }
+} elseif ((Read-Host "Install $name automatic Windows service and restrict its data ACL? Type INSTALL") -ne 'INSTALL') { return }
 $account = "NT SERVICE\$name"
 & sc.exe create $name binPath= ('"'+$exe+'" --service') start= auto obj= $account | Out-Host
 if ($LASTEXITCODE -ne 0) { throw 'Service creation failed' }

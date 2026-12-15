@@ -11,7 +11,7 @@ internal sealed class SetupForm : Form {
     readonly ComboBox role = new ComboBox(), language = new ComboBox();
     readonly FlowLayoutPanel fields = new FlowLayoutPanel();
     readonly Label heading = new Label(), status = new Label(), targetLabel = new Label();
-    readonly Button install = new Button(), service = new Button();
+    readonly Button install = new Button(), service = new Button(), health = new Button();
     readonly Dictionary<string,TextBox> values = new Dictionary<string,TextBox>();
     string installedTarget, installedRole;
     bool busy;
@@ -35,7 +35,8 @@ internal sealed class SetupForm : Form {
         targetLabel.AutoSize=true; status.AutoSize=true; status.MaximumSize=new Size(630,0);
         var actions=new FlowLayoutPanel { AutoSize=true, Dock=DockStyle.Fill };
         install.AutoSize=true; service.AutoSize=true; service.Enabled=false;
-        actions.Controls.Add(install); actions.Controls.Add(service);
+        health.AutoSize=true; health.Enabled=false;
+        actions.Controls.Add(install); actions.Controls.Add(service); actions.Controls.Add(health);
         layout.Controls.Add(heading); layout.Controls.Add(selectors); layout.Controls.Add(targetLabel);
         layout.Controls.Add(fields); layout.Controls.Add(actions); layout.Controls.Add(status);
         Controls.Add(layout);
@@ -43,7 +44,8 @@ internal sealed class SetupForm : Form {
         role.SelectedIndexChanged += delegate { if(!busy) RefreshFields(); };
         language.SelectedIndexChanged += delegate { if(!busy) { RefreshRoles(); RefreshFields(); } };
         install.Click += async delegate { await InstallAsync(); };
-        service.Click += delegate { try { Provisioning.StartServiceSetup(installedTarget); } catch(Exception e) { status.Text=e.Message; } };
+        service.Click += async delegate { await ServerActionAsync(true); };
+        health.Click += async delegate { await ServerActionAsync(false); };
         FormClosing += delegate(object sender,FormClosingEventArgs e) { if(busy) e.Cancel=true; };
         RefreshFields();
     }
@@ -75,7 +77,10 @@ internal sealed class SetupForm : Form {
         targetLabel.Text=InstallFiles.Destination(Role);
         install.Text=T("Kur ve yapılandır","Installieren und konfigurieren");
         service.Text=T("Windows hizmetini kur","Windows-Dienst einrichten");
-        service.Enabled=installedTarget!=null && installedRole==Role && Role!="client";
+        health.Text=T("Bağlantıyı denetle","Verbindung prüfen");
+        string target=InstallFiles.Destination(Role);
+        bool configured=Role!="client"&&InstallFiles.OwnedInstall(target,Role)&&File.Exists(Path.Combine(target,"data","config.json"));
+        service.Enabled=health.Enabled=configured;
         if(Role=="client") {
             fields.Controls.Add(new Label { AutoSize=true, MaximumSize=new Size(460,0), Text=T("Personel uygulaması kurulur. İlk açılışta market sunucusu adresi ve erişim bilgileri girilir.","Der Arbeitsplatz wird installiert. Beim ersten Start Serveradresse und Zugangsdaten eingeben.") });
             return;
@@ -118,33 +123,41 @@ internal sealed class SetupForm : Form {
         }
         return p;
     }
+    async Task ServerActionAsync(bool createService) {
+        string component=Role,target=InstallFiles.Destination(component);
+        if(!InstallFiles.OwnedInstall(target,component)||component=="client") return;
+        if(createService&&MessageBox.Show(T("Windows otomatik hizmeti kurulsun mu?","Automatischen Windows-Dienst einrichten?"),Text,MessageBoxButtons.YesNo)!=DialogResult.Yes)return;
+        busy=true; install.Enabled=service.Enabled=health.Enabled=role.Enabled=language.Enabled=false;
+        try {
+            string result=await Task.Run(()=>createService?Provisioning.StartServiceSetup(target):Provisioning.CheckHealth(target,component));
+            status.Text=result=="EXTERNAL_APPROVAL"?T("Dış TLS dosyaları için açılan konsolda erişim izinlerini onaylayın; ardından bağlantıyı denetleyin.","Externe TLS-Dateien im Konsolenfenster bestätigen; danach Verbindung prüfen."):
+                result=="SERVICE_STARTED"?T("Hizmet kuruldu. Bağlantıyı denetleyin.","Dienst eingerichtet. Verbindung prüfen."):
+                result=="HEALTH_OK"?T("Sunucu sağlık kontrolü başarılı.","Server-Zustandsprüfung erfolgreich."):result;
+        } catch(Exception ex) { status.Text=T("İşlem tamamlanamadı: ","Vorgang fehlgeschlagen: ")+ex.Message; }
+        finally { busy=false; install.Enabled=service.Enabled=health.Enabled=role.Enabled=language.Enabled=true; }
+    }
     async Task InstallAsync() {
         string component=Role, destination=InstallFiles.Destination(component);
-        if(Directory.Exists(destination) || File.Exists(destination)) {
-            // A previously copied but unconfigured server may be resumed only after explicit confirmation.
-            // Never re-provision an existing database or overwrite its binaries.
-            if(component=="client" || Directory.Exists(Path.Combine(destination,"data")) ||
-                !File.Exists(Path.Combine(destination,"apps","runtime","setup-bridge.mjs"))) {
-                status.Text=T("Mevcut kurulum korunuyor. Üzerine yazılmadı.","Vorhandene Installation bleibt unverändert."); return;
-            }
-            status.Text=T("Mevcut tamamlanmamış klasör var; yetkili kontrolü gerekiyor.","Unvollständiger Ordner vorhanden; Administratorprüfung erforderlich."); return;
+        bool resume=component!="client"&&InstallFiles.OwnedInstall(destination,component)&&!Directory.Exists(Path.Combine(destination,"data"));
+        if((Directory.Exists(destination)||File.Exists(destination))&&!resume) {
+            status.Text=T("Mevcut kurulum korunuyor. Üzerine yazılmadı.","Vorhandene Installation bleibt unverändert."); return;
         }
         var plan=component=="client"?null:Plan();
-        if(MessageBox.Show(destination+"\n\n"+T("Yeni kurulum başlatılsın mı?","Neue Installation starten?"),Text,MessageBoxButtons.YesNo)!=DialogResult.Yes) return;
+        if(MessageBox.Show(destination+"\n\n"+(resume?T("Yarım kalan yapılandırma yeniden denensin mi?","Unvollständige Konfiguration erneut versuchen?"):T("Yeni kurulum başlatılsın mı?","Neue Installation starten?")),Text,MessageBoxButtons.YesNo)!=DialogResult.Yes) return;
         busy=true; install.Enabled=false; service.Enabled=false; role.Enabled=false; language.Enabled=false; fields.Enabled=false;
         status.Text=T("Dosyalar kuruluyor…","Dateien werden installiert…");
         try {
             await Task.Run(delegate {
-                InstallFiles.Install(Path.Combine(root,InstallFiles.Source(component)),destination);
+                if(!resume) InstallFiles.Install(Path.Combine(root,InstallFiles.Source(component)),destination,component);
                 if(component!="client") Provisioning.Create(destination,component,plan);
+                else Provisioning.CreateShortcut(destination);
             });
             installedTarget=destination; installedRole=component;
             if(component=="client") {
-                // A normal user's desktop shortcut is deliberately not created under the elevated account.
-                status.Text=T("Kurulum tamamlandı. Sahin.exe dosyasını normal kullanıcı olarak açın.","Installation abgeschlossen. Sahin.exe als normaler Benutzer starten.");
+                status.Text=T("Kurulum tamamlandı. Ortak masaüstündeki Şahin kısayolunu normal kullanıcı olarak açın.","Installation abgeschlossen. Sahin-Verknüpfung auf dem gemeinsamen Desktop als normaler Benutzer öffnen.");
             } else {
                 status.Text=T("Veri tabanı hazır. Windows hizmetini kur düğmesiyle devam edin.","Datenbank bereit. Weiter mit Windows-Dienst einrichten.");
-                service.Enabled=true;
+                service.Enabled=health.Enabled=true;
             }
         } catch(Exception ex) {
             status.Text=T("Kurulum tamamlanamadı; mevcut veriler silinmedi. ","Installation nicht abgeschlossen; vorhandene Daten bleiben erhalten. ")+ex.Message;

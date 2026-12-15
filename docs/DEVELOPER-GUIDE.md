@@ -41,3 +41,5 @@ The shared presentation still imports preview visual tokens; no demo data may en
 
 ## Visual installer (phase 1)
 `packaging/installer` separates WinForms UI, fixed destination/file-copy policy and child-process provisioning. `setup-plan.mjs` reads optional TSV files and calls existing `provision`; `setup-bridge.mjs` accepts bounded JSON through stdin, logs only stable error codes. No new business or database implementation. Fresh install only; no overwrite or deletion of an existing component, no secret persistence in installer. Windows SCM setup is delegated to the existing script with its explicit approvals. Package self-check validates payload and refuses overwrite in a temporary fixture; it does not install a service on CI.
+
+Server staging ACL is restricted before provisioning; incomplete installer-owned empty server folders can retry without recopying. Normal loopback service installation is invoked with explicit confirmation; external certificates still use interactive approval. Health checks never skip TLS validation. The common desktop shortcut is created only if absent.

@@ -1,5 +1,7 @@
 using System;
 using System.IO;
+using System.Security.AccessControl;
+using System.Security.Principal;
 
 // Fixed, independent installation roots. Never overwrite an installed component.
 internal static class InstallFiles {
@@ -34,7 +36,28 @@ internal static class InstallFiles {
         foreach (string child in Directory.GetDirectories(source))
             CopyTree(child, Path.Combine(target, Path.GetFileName(child)));
     }
-    internal static void Install(string source, string target) {
+    // Restrict server staging before any key or database is created. The service
+    // installer grants its virtual account access later; regular users never see keys.
+    private static void ProtectServer(string folder) {
+        var acl = new DirectorySecurity();
+        acl.SetAccessRuleProtection(true,false);
+        var admins = new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid,null);
+        var system = new SecurityIdentifier(WellKnownSidType.LocalSystemSid,null);
+        acl.SetOwner(admins);
+        foreach(var sid in new[]{admins,system})
+            acl.AddAccessRule(new FileSystemAccessRule(sid,FileSystemRights.FullControl,
+                InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit,
+                PropagationFlags.None,AccessControlType.Allow));
+        Directory.SetAccessControl(folder,acl);
+    }
+    internal static bool OwnedInstall(string target,string role) {
+        if (!Directory.Exists(target)) return false;
+        if ((File.GetAttributes(target) & FileAttributes.ReparsePoint) != 0) return false;
+        string marker=Path.Combine(target,".sahin-install-role");
+        return File.Exists(marker) && (File.GetAttributes(marker)&FileAttributes.ReparsePoint)==0 &&
+            File.ReadAllText(marker)==role && File.Exists(Path.Combine(target,Executable(role)));
+    }
+    internal static void Install(string source, string target, string role=null) {
         if (Directory.Exists(target) || File.Exists(target)) throw new IOException("DESTINATION_EXISTS");
         if (Directory.Exists(Path.Combine(source, "data"))) throw new IOException("SOURCE_CONTAINS_DATA");
         ValidateTree(source);
@@ -42,7 +65,10 @@ internal static class InstallFiles {
         if ((File.GetAttributes(parent) & FileAttributes.ReparsePoint) != 0) throw new IOException("REPARSE_POINT");
         string staging = Path.Combine(parent, ".sahin-install-" + Guid.NewGuid().ToString("N"));
         try {
+            Directory.CreateDirectory(staging);
+            if(role=="local"||role=="central") ProtectServer(staging);
             CopyTree(source, staging);
+            if(role!=null) File.WriteAllText(Path.Combine(staging,".sahin-install-role"),role);
             Directory.Move(staging, target);
         } finally {
             if (Directory.Exists(staging)) Directory.Delete(staging, true);
