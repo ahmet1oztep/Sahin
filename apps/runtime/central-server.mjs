@@ -30,7 +30,8 @@ export function centralServer(db,config){
    if(req.method==="POST"&&u.pathname==="/api/v1/stock"){
     const storeId=req.headers["x-sahin-store"],signature=req.headers["x-sahin-signature"];
     const env=typeof storeId==="string"&&Object.hasOwn(config.storeKeyEnvs??{},storeId)?config.storeKeyEnvs[storeId]:null;
-    const key=env?process.env[env]:null;
+    const keyPath=typeof storeId==="string"&&Object.hasOwn(config.storeKeyFiles??{},storeId)?config.storeKeyFiles[storeId]:null;
+    const key=keyPath?readFileSync(keyPath,"utf8").trim():env?process.env[env]:null;
     if(!key)return reply(res,401,{error:"UNAUTHORIZED"});
     return reply(res,200,acceptStockSnapshot(db,{json:await body(req),signature},{storeId,key,receivedAt:at}));
    }

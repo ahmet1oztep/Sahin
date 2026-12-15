@@ -11,7 +11,7 @@ class Launcher {
    string node=Path.Combine(root,"runtime","node.exe");
    string entry=Path.Combine(root,"apps","runtime","start.mjs");
    string data=Path.Combine(root,"data");
-   var start=new ProcessStartInfo(node,"\""+entry+"\" "+kind+" \""+data+"\""+(Array.IndexOf(args,"--check")>=0?" --check":""));
+   var start=new ProcessStartInfo(node,"\""+entry+"\" "+kind+" \""+data+"\""+(Array.IndexOf(args,"--check")>=0?" --check":"")+(Array.IndexOf(args,"--demo")>=0?" --demo":""));
    start.UseShellExecute=false;start.WorkingDirectory=root;
    using(var p=Process.Start(start)){p.WaitForExit();return p.ExitCode;}
   } catch(Exception e){Console.Error.WriteLine(e.Message);return 1;}

@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { localApp } from "./local-app.mjs";
 // Authenticated role-specific API. No browser-supplied actor, store or trusted clock.
 import { equalSecret,body,reply,serverFor,handleError } from "./http.mjs";
@@ -55,7 +56,7 @@ export function localServer(db,config){
 }
 export function startTransferLoop(db,config){
  if(!config.transfer?.endpoint)return ()=>{};
- const c=config.transfer,key=process.env[c.keyEnv??"SAHIN_STOCK_KEY"];
+ const c=config.transfer,key=c.keyFile?readFileSync(c.keyFile,"utf8").trim():process.env[c.keyEnv??"SAHIN_STOCK_KEY"];
  if(!key||Buffer.byteLength(key)<32)throw Error("SIGNING_KEY_REQUIRED");
  const send=createStockHttpSender(c.endpoint);let busy=false;
  const tick=async()=>{if(busy)return;busy=true;try{

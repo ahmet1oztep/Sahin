@@ -71,3 +71,17 @@ test("authenticated real browser receipt and count forms persist stock through e
   assert.equal(db.prepare("SELECT qty FROM lots").get().qty,10);
  }finally{await close(local);db.close();}
 });
+
+test("installer provisions non-demo SQLite, role tokens, catalog and isolated central key; refuses overwrite",async()=>{
+ const {provision}=await import("../apps/runtime/setup.mjs");const {mkdtempSync,readFileSync,rmSync}=await import("node:fs");const {tmpdir}=await import("node:os");const {join}=await import("node:path");
+ const root=mkdtempSync(join(tmpdir(),"sahin-setup-test-")),local=join(root,"local"),central=join(root,"central");
+ try{
+  provision("central",central,{stores:[{id:"actual",name:"Actual",timezone:"Europe/Berlin"}]});
+  const key=join(central,"stock-actual.key");assert.match(readFileSync(key,"utf8"),/^[a-f0-9]{64}\n$/);
+  provision("local",local,{store:{id:"actual",name:"Actual",timezone:"Europe/Berlin"},staff:[{id:"worker",role:"warehouse"}],suppliers:[{id:"supplier",name:"Supplier"}],locations:[{code:"S1",kind:"shelf"}],products:[{id:"p",gtin:"4006381333931",nameDe:"Milch",nameTr:"Süt",priceCents:"200",dateKind:"USE"}],transferEndpoint:"https://example.test/api/v1/stock",stockKeyPath:key});
+  const cfg=JSON.parse(readFileSync(join(local,"config.json"),"utf8"));assert.equal(cfg.storeId,"actual");assert.equal(cfg.credentials.length,3);assert.equal(new Set(cfg.credentials.map(c=>c.token)).size,3);assert.equal(readFileSync(cfg.transfer.keyFile,"utf8"),readFileSync(key,"utf8"));
+  const db=new DatabaseSync(join(local,"local.sqlite"));try{assert.equal(db.prepare("SELECT id FROM stores").get().id,"actual");assert.equal(db.prepare("SELECT COUNT(*) n FROM lots").get().n,0);assert.equal(db.prepare("SELECT gtin FROM products").get().gtin,"04006381333931");assert.equal(db.prepare("SELECT date_kind FROM receiving_profiles").get().date_kind,"USE");}finally{db.close();}
+  assert.throws(()=>provision("local",local,{store:{id:"actual"}}),/DATA_DIRECTORY_EXISTS/);
+  assert.throws(()=>provision("local",join(root,"bad"),{store:{id:"actual"},host:"0.0.0.0"}),/NETWORK_TLS_REQUIRED/);
+ }finally{rmSync(root,{recursive:true,force:true});}
+});

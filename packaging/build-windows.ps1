@@ -22,11 +22,11 @@ foreach ($item in @(@{Folder='01-Market-Yerel-Sunucusu';Kind='local';Exe='SahinM
  $exe=Join-Path $dest $item.Exe
  & $csc /nologo /target:exe /platform:x64 "/out:$exe" (Join-Path $root 'packaging/Launcher.cs')
  if ($LASTEXITCODE -ne 0) { throw 'Launcher compilation failed' }
- & $exe --check
+ & $exe --demo --check
  if ($LASTEXITCODE -ne 0) { throw 'Runtime smoke failed' }
  # Exercise the compiled EXE, not just the Node --check entry.
  $port = if ($item.Kind -eq 'local') { 8781 } else { 8782 }
- $proc = Start-Process -FilePath $exe -WorkingDirectory $dest -PassThru -RedirectStandardOutput (Join-Path $dest 'smoke-out.txt') -RedirectStandardError (Join-Path $dest 'smoke-err.txt')
+ $proc = Start-Process -FilePath $exe -ArgumentList "--demo" -WorkingDirectory $dest -PassThru -RedirectStandardOutput (Join-Path $dest 'smoke-out.txt') -RedirectStandardError (Join-Path $dest 'smoke-err.txt')
  try {
   $healthy = $false
   for ($i=0; $i -lt 30; $i++) {
