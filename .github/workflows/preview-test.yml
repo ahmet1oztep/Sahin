@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [develop]
-    paths: ['apps/preview/**', 'tests/**', '.github/workflows/preview-test.yml', 'packages/storage/**']
+    paths: ['apps/preview/**', 'tests/**', '.github/workflows/preview-test.yml', 'packages/storage/**', 'packages/integration/**']
 permissions:
   contents: read
 jobs:
@@ -15,5 +15,5 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: node --test tests/preview.test.mjs
+      - run: node --test tests/*.test.mjs
       - run: python -c "import sqlite3,pathlib; db=sqlite3.connect(':memory:'); db.executescript(pathlib.Path('packages/storage/schema.sql').read_text()); print('SQLite schema OK')"
