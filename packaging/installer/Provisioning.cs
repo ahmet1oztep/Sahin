@@ -84,6 +84,7 @@ internal static class Provisioning {
             throw new Exception("INVALID_HEALTH_ORIGIN");
         var req=(HttpWebRequest)WebRequest.Create(new Uri(baseUri,"/health"));
         req.Timeout=5000; req.ReadWriteTimeout=5000; req.AllowAutoRedirect=false;
+        if(baseUri.IsLoopback)req.Proxy=null;
         using(var response=(HttpWebResponse)req.GetResponse())
         using(var stream=new StreamReader(response.GetResponseStream())){
             char[] buffer=new char[4096];int count=stream.ReadBlock(buffer,0,buffer.Length);

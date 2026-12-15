@@ -105,8 +105,8 @@ internal sealed class SetupForm : Form {
         fields.Controls.Add(new Label {AutoSize=true,MaximumSize=new Size(600,0),Text=configured?T("Mevcut veriler bulundu. Yeniden kurulum gerekmiyor; sunucuyu başlat / onar düğmesine basın.","Vorhandene Daten gefunden. Keine Neuinstallation nötig; Server starten / reparieren wählen."):T("1. Bileşeni seçin. 2. Gerekli alanları doldurun. 3. Kurulumu başlatın. Diğer alanlar isteğe bağlıdır.","1. Komponente wählen. 2. Pflichtfelder ausfüllen. 3. Installation starten. Weitere Angaben sind optional.")});
         if(configured) {
             Field("healthOrigin",T("HTTPS adresi (varsa)","HTTPS-Adresse (falls vorhanden)"));
-            if(Role=="local"&&File.Exists(Path.Combine(target,"apps","runtime","owner-password-bridge.mjs"))&&!InstallFiles.Interrupted(target)){
-                var reset=new Button{AutoSize=true,Text=T("Yönetici parolası belirle / sıfırla","Inhaberpasswort festlegen / zurücksetzen")};
+            if(Role=="local"&&!InstallFiles.Interrupted(target)){
+                var reset=new Button{AutoSize=true,Text=T("Güncelle ve yönetici parolası belirle","Aktualisieren und Inhaberpasswort festlegen")};
                 reset.Click+=async delegate{await ResetOwnerAsync();};fields.Controls.Add(reset);
             }
             foreach(var pair in previous) if(values.ContainsKey(pair.Key)) values[pair.Key].Text=pair.Value;
@@ -219,9 +219,13 @@ internal sealed class SetupForm : Form {
         try{
             await Task.Run(delegate{
                 InstallFiles.RequireNotInterrupted(target);UpdateManager.Stop(target,"local");
+                // Upgrade the trusted code in place, preserving the entire data tree.
+                var oldManifest=PayloadManifest.Read(target,"local",false);
+                var incomingManifest=PayloadManifest.Read(Path.Combine(root,InstallFiles.Source("local")),"local",true);
+                if(oldManifest.revision!=incomingManifest.revision)UpdateManager.Apply(root,target,"local",false);
                 Provisioning.Create(target,"local",new Dictionary<string,object>{{"actorId",actor},{"password",password}},null,"owner-password-bridge.mjs");
             });
-            status.Text=T("Parola hazır. Sunucuyu başlatın ve giriş yapın.","Passwort bereit. Server starten und anmelden.");
+            status.Text=T("Parola hazır. Sunucu başlatılıyor.","Passwort bereit. Server wird gestartet.");
         }catch(Exception ex){status.Text=SetupMessages.Explain(ex.Message,language.SelectedIndex==1);}
         finally{password=null;busy=false;role.Enabled=language.Enabled=fields.Enabled=true;RefreshFields();}
         if(status.Text.StartsWith(T("Parola hazır","Passwort bereit")))await ServerActionAsync(true);

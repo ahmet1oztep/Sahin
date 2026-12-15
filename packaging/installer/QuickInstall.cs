@@ -47,11 +47,15 @@ internal static class QuickInstall {
         if(!File.Exists(Path.Combine(Local(root),"data","local.sqlite")))throw new IOException("DATABASE_MISSING");
     }
     internal static void OpenProfessionalClient(string package){
-        string installed=InstallFiles.Destination("client");
-        if(File.Exists(Path.Combine(installed,"Sahin.exe"))){Process.Start(new ProcessStartInfo(Path.Combine(installed,"Sahin.exe")){UseShellExecute=false,WorkingDirectory=installed});return;}
+        // Use the new user-scoped client, not an old Program Files copy that may
+        // only accept long API keys. Never move or copy the server's business data.
         string root=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"SahinProfessionalClient");
-        Directory.CreateDirectory(root);EnsureComponent(package,Client(root),"client");
-        Process.Start(new ProcessStartInfo(Path.Combine(Client(root),"Sahin.exe")){UseShellExecute=false,WorkingDirectory=Client(root)});
+        Directory.CreateDirectory(root);string client=Client(root);
+        EnsureComponent(package,client,"client");
+        var current=PayloadManifest.Read(client,"client",true,true);
+        var incoming=PayloadManifest.Read(Path.Combine(package,InstallFiles.Source("client")),"client",true);
+        if(current.revision!=incoming.revision)UpdateManager.Apply(package,client,"client",false);
+        Process.Start(new ProcessStartInfo(Path.Combine(client,"Sahin.exe")){UseShellExecute=false,WorkingDirectory=client});
     }
     internal static void Shortcut(string root){
         string launcher=Path.Combine(root,"SahinBaslat.exe");
@@ -86,6 +90,7 @@ internal static class QuickInstall {
         InstallFiles.ValidateTree(target);
         if(!File.Exists(Path.Combine(target,"data","local.sqlite")))throw new IOException("DATABASE_MISSING");
         int port=Port(target);RequireFreePort(port);ReviewLock(target);
+        string stopFile=Path.Combine(target,"data","service.stop");if(File.Exists(stopFile))File.Delete(stopFile);
         var info=new ProcessStartInfo(Path.Combine(target,"runtime","node.exe"),
             Provisioning.Quote(Path.Combine(target,"apps","runtime","start.mjs"))+" local "+Provisioning.Quote(Path.Combine(target,"data"))+" --service-child");
         info.UseShellExecute=false;info.CreateNoWindow=true;info.WorkingDirectory=target;

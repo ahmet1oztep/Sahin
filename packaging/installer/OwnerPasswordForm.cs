@@ -9,7 +9,7 @@ internal sealed class OwnerPasswordForm:Form {
         Text=de?"Inhaberpasswort":"Yönetici parolası";Size=new Size(480,360);StartPosition=FormStartPosition.CenterParent;Font=new Font("Segoe UI",10);
         var layout=new FlowLayoutPanel{Dock=DockStyle.Fill,FlowDirection=FlowDirection.TopDown,WrapContents=false,Padding=new Padding(18)};
         actor.Text="owner";actor.Width=password.Width=confirm.Width=380;password.UseSystemPasswordChar=confirm.UseSystemPasswordChar=true;
-        layout.Controls.Add(new Label{AutoSize=true,MaximumSize=new Size(400,0),Text=de?"Der Dienst wird kurz angehalten. Betriebsdaten bleiben erhalten.":"Sunucu kısa süre durdurulur. İşletme verileri korunur."});
+        layout.Controls.Add(new Label{AutoSize=true,MaximumSize=new Size(400,0),Text=de?"Der Dienst wird kurz angehalten und aktualisiert. Betriebsdaten bleiben erhalten.":"Sunucu kısa süre durdurulur ve güncellenir. İşletme verileri korunur."});
         layout.Controls.Add(new Label{AutoSize=true,Text=de?"Benutzername":"Kullanıcı adı"});layout.Controls.Add(actor);
         layout.Controls.Add(new Label{AutoSize=true,Text=de?"Neues Passwort (12+ Zeichen)":"Yeni parola (en az 12 karakter)"});layout.Controls.Add(password);
         layout.Controls.Add(new Label{AutoSize=true,Text=de?"Wiederholen":"Tekrar"});layout.Controls.Add(confirm);
