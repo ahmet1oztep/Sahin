@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { transaction,actorFromDb,requireClock,businessDay } from "./db-helpers.mjs";
 import { requirePermission } from "../domain/permissions.mjs";
 import { readStockModel } from "./stock-read-model.mjs";
-import { publishedOfferForRow } from "./campaign-stock.mjs";
+import { publishedOfferForRow,publishedCampaignEvidence } from "./campaign-stock.mjs";
 import { stockSnapshotCsv } from "../integration/stock-snapshot.mjs";
 export function exportStockSnapshot(db,{actorId,storeId,at}){
  return transaction(db,()=>{
@@ -12,7 +12,8 @@ export function exportStockSnapshot(db,{actorId,storeId,at}){
   if(!store)throw Error("STORE_NOT_FOUND");
   const asOf=businessDay(at,store.timezone);
   const snapshot=readStockModel(db,{storeId,asOf,at});
-  for(const row of snapshot.rows)row.offer=publishedOfferForRow(db,{row,storeId,asOf,at});
+  const evidence=publishedCampaignEvidence(db,storeId,store.timezone);
+  for(const row of snapshot.rows)row.offer=publishedOfferForRow(db,{row,storeId,asOf,at,evidence});
   const contentHash=createHash("sha256").update(JSON.stringify(snapshot)).digest("hex");
   const prior=db.prepare("SELECT * FROM stock_export_revisions WHERE store_id=? ORDER BY revision DESC LIMIT 1").get(storeId);
   snapshot.revision=prior?.content_hash===contentHash?prior.revision:(prior?.revision??0)+1;

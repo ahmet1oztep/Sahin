@@ -10,3 +10,5 @@ CREATE TABLE audit_events(id TEXT PRIMARY KEY,actor_id TEXT NOT NULL REFERENCES 
 CREATE INDEX audit_store_time ON audit_events(store_id,at_utc);
 CREATE TRIGGER audit_no_update BEFORE UPDATE ON audit_events BEGIN SELECT RAISE(ABORT,'immutable audit event'); END;
 CREATE TRIGGER audit_no_delete BEFORE DELETE ON audit_events BEGIN SELECT RAISE(ABORT,'immutable audit event'); END;
+
+CREATE INDEX published_campaign_store ON campaigns(store_id,lot_id) WHERE status='published';
