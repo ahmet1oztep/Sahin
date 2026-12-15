@@ -54,7 +54,7 @@ internal static class QuickInstall {
             var plan=new Dictionary<string,object>{
                 {"store",new{id=training?"training-market":"market01",name=name,timezone="Europe/Berlin"}},
                 {"host","127.0.0.1"},{"port",port.ToString()},{"ownerId","owner"},{"ownerName",actor},{"ownerPin",password},
-                {"personnel",personnel??new object[0]},{"register",true},
+                {"personnel",personnel??new object[0]},{"register",true},{"defaultShelf",!training},
                 {"posId","pos-terminal"},{"sourceId","pos-source"},{"training",training},{"allocationMode",training?"shelf_and_unallocated":"shelf_only"}
             };
             Provisioning.Create(Local(root),"local",plan);

@@ -40,7 +40,7 @@ export function configureOnline(dir,config,ctx,form){
  config.transfer=next.transfer;config.online=next.online;
  return {status:"online_saved"};
 }
-export async function checkOnline(config,ctx){
+export async function checkOnline(config,ctx,{fetchImpl=fetch}={}){
  requirePermission(ctx.actor,"stores.manage",ctx.storeId);
  if(ctx.recoveryPending)throw Error("FORBIDDEN");
  const settings=onlineSettings(config);
@@ -49,7 +49,7 @@ export async function checkOnline(config,ctx){
  site.searchParams.set("store",ctx.storeId);
  const options={redirect:"error",signal:AbortSignal.timeout(5000)};
  try{
-  const [health,publication]=await Promise.all([fetch(new URL("/health",urls.endpoint),options),fetch(site,options)]);
+  const [health,publication]=await Promise.all([fetchImpl(new URL("/health",urls.endpoint),options),fetchImpl(site,options)]);
   if(!health.ok||!publication.ok)throw Error();
   const [api,offers]=await Promise.all([health.json(),publication.json()]);
   if(api.service!=="sahin-central"||api.apiVersion!==1||offers.storeId!==ctx.storeId)throw Error();

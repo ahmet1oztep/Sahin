@@ -75,6 +75,21 @@ internal static class ServiceSetup {
         if(c.TryGetValue("storeKeyEnvs",out value)&&value is Dictionary<string,object>&&((Dictionary<string,object>)value).ContainsKey("demo"))throw new IOException("SERVICE_DEMO_REFUSED");
         if(c.TryGetValue("recoveryPending",out value)&&value is bool&&(bool)value)throw new IOException("RECOVERY_PENDING");
     }
+    internal static void Remove(string target,string role){
+        using(var existing=UpdateManager.ExistingService(target,role)){
+            if(existing==null)return;
+            VerifyIdentity(UpdateManager.ServiceName(role));
+            if(existing.Status!=ServiceControllerStatus.Stopped)throw new IOException("STOP_SERVICE_FIRST");
+        }
+        var manager=OpenSCManager(null,null,1);
+        if(manager==IntPtr.Zero)throw Native("SCM_ACCESS_FAILED");
+        try {
+            var handle=OpenService(manager,UpdateManager.ServiceName(role),0x10000);
+            if(handle==IntPtr.Zero)throw Native("SCM_ACCESS_FAILED");
+            try {if(!DeleteService(handle))throw Native("SERVICE_REMOVE_FAILED");}
+            finally{CloseServiceHandle(handle);}
+        }finally{CloseServiceHandle(manager);}
+    }
     internal static string Run(string target,string role,string[] approved) {
         if(role!="local"&&role!="central")throw new IOException("INVALID_ROLE");
         if(!String.Equals(Path.GetFullPath(target),InstallFiles.Destination(role),StringComparison.OrdinalIgnoreCase)||!InstallFiles.OwnedInstall(target,role))throw new IOException("INSTALL_NOT_MANAGED");

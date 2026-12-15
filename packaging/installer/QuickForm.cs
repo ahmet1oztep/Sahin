@@ -78,7 +78,7 @@ internal sealed class QuickForm:Form {
         back.Text=T("Geri","Zurück");next.Text=T("İleri","Weiter");
         back.Visible=wizard&&stage>0;next.Visible=wizard&&stage<3;
         install.Visible=!wizard||stage==3;
-        AcceptButton=next.Visible?next:install;
+        AcceptButton=wizard&&stage<3?next:install;
         install.Text=professionalExists?T("Mevcut kurulumu aç","Bestehende Installation öffnen"):existing?T("Güncelle ve aç","Aktualisieren und öffnen"):T("Kur ve başlat","Installieren und starten");
         training.Text=T("Deneme marketini aç","Schulungsfiliale öffnen");
         professional.Text=T("Profesyonel sunucu / mevcut kurulumu güncelle","Professioneller Server / Installation aktualisieren");

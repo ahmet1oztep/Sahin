@@ -14,5 +14,5 @@ export function availableLogin(name,credentials,except){
 }
 export function findStaff(credentials,name){
  const normalized=key(name.trim());
- return credentials.find(c=>c.kind==="staff"&&key(loginName(c))===normalized);
+ return credentials.find(c=>c.kind==="staff"&&loginName(c)===name.trim())??credentials.find(c=>c.kind==="staff"&&key(loginName(c))===normalized);
 }

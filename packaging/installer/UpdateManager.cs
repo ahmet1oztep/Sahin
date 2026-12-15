@@ -49,6 +49,32 @@ internal static class UpdateManager {
             return true;
         }
     }
+    internal static void Uninstall(string target,string role){
+        if(!String.Equals(InstallPaths.Canonical(role),target,StringComparison.OrdinalIgnoreCase)||!InstallFiles.OwnedInstall(target,role))
+            throw new IOException("INSTALL_NOT_MANAGED");
+        InstallFiles.RequireNotInterrupted(target);
+        PayloadManifest.Read(target,role,true,true);
+        var previous=CodeSwap.Previous(target);
+        bool hasPrevious=Directory.Exists(previous);
+        if(hasPrevious){
+            if(!InstallFiles.OwnedInstall(previous,role))throw new IOException("INSTALL_NOT_MANAGED");
+            PayloadManifest.Read(previous,role,true,true);
+        }
+        if(role!="client")Stop(target,role);
+        RequireStopped(target,role);
+        string suffix=".removed-"+Guid.NewGuid().ToString("N"),removed=target+suffix,removedPrevious=previous+suffix;
+        Directory.Move(target,removed);
+        try{
+            if(hasPrevious)Directory.Move(previous,removedPrevious);
+            if(role!="client")ServiceSetup.Remove(target,role);
+        }catch{
+            if(Directory.Exists(removedPrevious))Directory.Move(removedPrevious,previous);
+            Directory.Move(removed,target);
+            throw;
+        }
+        Directory.Delete(removed,true);
+        if(hasPrevious)Directory.Delete(removedPrevious,true);
+    }
     private static void RequireDataLayout(string target,PayloadManifest manifest){
         if(InstallPaths.UsesExternalData(target)&&manifest.dataLayout!=1)throw new IOException("DATA_LAYOUT_UNSUPPORTED");
     }

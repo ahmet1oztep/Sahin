@@ -54,6 +54,11 @@ internal static class ServiceSetupSelfTest {
                         if(!reader.ReadToEnd().Contains("Personel yönetimi"))throw new IOException("SCM_UPGRADE_LOGIN_TEST_FAILED");
                     UpdateManager.Stop(target,role);
                 }
+                UpdateManager.Uninstall(target,role);
+                if(Directory.Exists(target)||File.ReadAllText(marker)!="preserved")throw new IOException("UNINSTALL_DATA_TEST_FAILED");
+                InstallFiles.Install(Path.Combine(package,InstallFiles.Source(role)),target,role);
+                if(ServiceSetup.Run(target,role,new string[0])!="SERVICE_STARTED"||ServiceSetup.Health(target,role,"")!="HEALTH_OK")
+                    throw new IOException("REINSTALL_DATA_TEST_FAILED");
             }finally{
                 if(installed){
                     UpdateManager.Stop(target,role);

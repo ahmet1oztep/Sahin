@@ -103,6 +103,17 @@ internal sealed class SetupForm : Form {
             status.Text=T("Yarım kalan güncelleme bulundu. Veri klasörlerini silmeyin; yetkili kurtarma gerekiyor.","Unterbrochene Aktualisierung erkannt. Datenordner nicht löschen; Administratorprüfung erforderlich.");
         } else install.Enabled=!configured && !InstallFiles.OwnedInstall(target,"client");
         fields.Controls.Add(new Label {AutoSize=true,MaximumSize=new Size(600,0),Text=configured?T("Mevcut veriler bulundu. Yeniden kurulum gerekmiyor; sunucuyu başlat / onar düğmesine basın.","Vorhandene Daten gefunden. Keine Neuinstallation nötig; Server starten / reparieren wählen."):T("1. Bileşeni seçin. 2. Gerekli alanları doldurun. 3. Kurulumu başlatın. Diğer alanlar isteğe bağlıdır.","1. Komponente wählen. 2. Pflichtfelder ausfüllen. 3. Installation starten. Weitere Angaben sind optional.")});
+        bool installOwned=InstallFiles.OwnedInstall(target,Role);
+        if(installOwned&&String.Equals(target,InstallPaths.Canonical(Role),StringComparison.OrdinalIgnoreCase)&&!InstallFiles.Interrupted(target)){
+            var remove=new Button{AutoSize=true,Text=T("Uygulamayı kaldır (verileri koru)","Anwendung deinstallieren (Daten behalten)")};
+            remove.Click+=async delegate{await UninstallAsync();};fields.Controls.Add(remove);
+        }
+        bool preserved=!installOwned&&Role!="client"&&InstallPaths.UsesExternalData(target)&&File.Exists(Path.Combine(InstallPaths.Data(target),"config.json"));
+        if(preserved){
+            install.Text=T("Uygulamayı geri kur ve mevcut veriyi aç","Anwendung und vorhandene Daten wieder öffnen");
+            fields.Controls.Add(new Label{AutoSize=true,Text=T("Önceki işletme verileri bulundu.","Vorhandene Betriebsdaten gefunden.")});
+            return;
+        }
         if(configured) {
             Field("healthOrigin",T("HTTPS adresi (varsa)","HTTPS-Adresse (falls vorhanden)"));
             if(Role=="local"&&!InstallFiles.Interrupted(target)){
@@ -217,6 +228,17 @@ internal sealed class SetupForm : Form {
         } catch(Exception ex) { status.Text=T("İşlem tamamlanamadı: ","Vorgang fehlgeschlagen: ")+SetupMessages.Explain(ex.Message,language.SelectedIndex==1); }
         finally {busy=false; role.Enabled=language.Enabled=fields.Enabled=install.Enabled=true; RefreshFields();}
     }
+    async Task UninstallAsync(){
+        if(busy)return;
+        string roleName=Role,target=InstallFiles.Destination(roleName);
+        if(MessageBox.Show(T("Bu bileşenin uygulama dosyaları kaldırılacak. İşletme verileri korunacak. Devam edilsin mi?","Die Anwendungsdateien werden entfernt. Betriebsdaten bleiben erhalten. Fortfahren?"),Text,MessageBoxButtons.YesNo)!=DialogResult.Yes)return;
+        busy=true;fields.Enabled=role.Enabled=language.Enabled=install.Enabled=service.Enabled=health.Enabled=update.Enabled=rollback.Enabled=stop.Enabled=false;
+        try{
+            await Task.Run(delegate{UpdateManager.Uninstall(target,roleName);});
+            status.Text=T("Uygulama kaldırıldı. İşletme verileri korundu.","Anwendung deinstalliert. Betriebsdaten behalten.");
+        }catch(Exception ex){status.Text=SetupMessages.Explain(ex.Message,language.SelectedIndex==1);}
+        finally{busy=false;fields.Enabled=role.Enabled=language.Enabled=true;RefreshFields();}
+    }
     async Task ResetOwnerAsync() {
         if(busy||Role!="local")return;
         string target=InstallFiles.Destination("local");
@@ -244,11 +266,12 @@ internal sealed class SetupForm : Form {
     async Task InstallAsync() {
         string component=Role, destination=InstallFiles.Destination(component);
         if(InstallFiles.Interrupted(destination)){status.Text="INTERRUPTED_UPDATE_REVIEW";return;}
+        bool reuseData=component!="client"&&InstallPaths.UsesExternalData(destination)&&!Directory.Exists(destination)&&File.Exists(Path.Combine(InstallPaths.Data(destination),"config.json"));
         bool resume=component!="client"&&InstallFiles.OwnedInstall(destination,component)&&!Directory.Exists(InstallPaths.Data(destination));
         if((Directory.Exists(destination)||File.Exists(destination))&&!resume) {
             status.Text=T("Mevcut kurulum korunuyor. Üzerine yazılmadı.","Vorhandene Installation bleibt unverändert."); return;
         }
-        if(component!="client"){
+        if(component!="client"&&!reuseData){
             string[] ids=component=="central"?V("storeId").Split(','):new[]{V("storeId")};
             if(Array.Exists(ids,id=>!System.Text.RegularExpressions.Regex.IsMatch(id.Trim(),"^[A-Za-z0-9_-]{1,64}$")||id.Trim()=="demo")){
                 status.Text=SetupMessages.Explain("INVALID_ID",language.SelectedIndex==1);values["storeId"].Focus();return;
@@ -258,7 +281,7 @@ internal sealed class SetupForm : Form {
             }
         }
         Dictionary<string,object> plan;
-        try{plan=component=="client"?null:Plan();}
+        try{plan=component=="client"||reuseData?null:Plan();}
         catch(ArgumentException ex){status.Text=SetupMessages.Explain(ex.Message,language.SelectedIndex==1);return;}
         bool configuredNow=false;
         if(MessageBox.Show(destination+"\n\n"+(resume?T("Yarım kalan yapılandırma yeniden denensin mi?","Unvollständige Konfiguration erneut versuchen?"):T("Yeni kurulum başlatılsın mı?","Neue Installation starten?")),Text,MessageBoxButtons.YesNo)!=DialogResult.Yes) return;
@@ -267,8 +290,8 @@ internal sealed class SetupForm : Form {
         try {
             await Task.Run(delegate {
                 if(!resume) InstallFiles.Install(Path.Combine(root,InstallFiles.Source(component)),destination,component);
-                if(component!="client") Provisioning.Create(destination,component,plan,Path.Combine(root,InstallFiles.Source(component)));
-                else Provisioning.CreateShortcut(destination);
+                if(component=="client")Provisioning.CreateShortcut(destination);
+                else if(!reuseData)Provisioning.Create(destination,component,plan,Path.Combine(root,InstallFiles.Source(component)));
             });
             installedTarget=destination; installedRole=component;
             if(component=="client") {

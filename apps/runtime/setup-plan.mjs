@@ -11,6 +11,7 @@ export function provisionFromInstaller(kind, dir, input) {
       if (masterFiles[key] && typeof masterFiles[key] !== "string") throw Error("INVALID_MASTER_PATH");
       plan[key] = readTsv(masterFiles[key] || "", columns[key]);
     }
+    if(plan.defaultShelf===true&&!plan.locations.length)plan.locations.push({code:"S1",kind:"shelf"});
     if(!Array.isArray(personnel)||personnel.length>100)throw Error("INVALID_STAFF");
     plan.staff.push(...personnel.map(p=>({id:randomUUID(),role:p?.role,name:p?.name,pin:p?.pin})));
   }
