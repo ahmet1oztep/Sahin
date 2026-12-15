@@ -1,10 +1,11 @@
 // Trusted installer: no browser, no demo records, no SQL required.
 import { existsSync,mkdirSync,mkdtempSync,readFileSync,writeFileSync,renameSync,rmSync,statSync } from "node:fs";
 import { resolve,dirname,join } from "node:path";
-import { randomBytes } from "node:crypto";
+import { randomBytes,randomUUID } from "node:crypto";
 import { createInterface } from "node:readline/promises";
 import { openDatabase } from "./database.mjs";
-import { transaction } from "../../packages/storage/db-helpers.mjs";
+import { transaction,actorFromDb } from "../../packages/storage/db-helpers.mjs";
+import { requirePermission } from "../../packages/domain/permissions.mjs";
 import { gtinKey } from "../../packages/domain/barcode.mjs";
 const id=x=>{if(typeof x!=="string"||!/^[A-Za-z0-9_-]{1,64}$/.test(x)||["demo","__proto__","constructor","prototype"].includes(x))throw Error("INVALID_ID");return x;};
 const str=(x,n=200)=>{if(typeof x!=="string"||!x.trim()||x.length>n||/[\x00-\x1f]/.test(x))throw Error("INVALID_TEXT");return x.trim();};
@@ -36,6 +37,30 @@ function validateNetwork(p,kind){
  if(kind==="local"&&!["127.0.0.1","::1"].includes(host)&&!cfg.uiOrigin)throw Error("UI_ORIGIN_REQUIRED");
  return cfg;
 }
+function insertMaster(db,storeId,data){
+    const seen=new Set();
+    for(const p of data.products??[]){
+     const barcode=p.gtin?gtinKey(p.gtin):null,internal=p.internalCode?id(p.internalCode):null;
+     if(p.gtin&&!barcode||!barcode&&!internal||barcode&&seen.has(barcode))throw Error("INVALID_OR_DUPLICATE_GTIN");
+     if(barcode)seen.add(barcode);
+     const caseCode=p.caseGtin?gtinKey(p.caseGtin):null,units=p.unitsPerCase?num(p.unitsPerCase,1):null;
+     if(p.caseGtin&&!caseCode||!!caseCode!==(units!==null)||!["MHD","USE","NONE","UNKNOWN"].includes(p.dateKind))throw Error("INVALID_PRODUCT_PROFILE");
+     db.prepare("INSERT INTO products(id,gtin,internal_code,name_de,name_tr,price_cents) VALUES(?,?,?,?,?,?)").run(id(p.id),barcode,internal,str(p.nameDe),str(p.nameTr),num(p.priceCents));
+     db.prepare("INSERT INTO receiving_profiles VALUES(?,?,?,?,?,?)").run(p.id,p.dateKind,caseCode,units,p.netCostCents===""||p.netCostCents==null?null:num(p.netCostCents),p.vatBasisPoints===""||p.vatBasisPoints==null?null:num(p.vatBasisPoints,0,10000));
+    }
+    for(const p of data.suppliers??[])db.prepare("INSERT INTO suppliers VALUES(?,?)").run(id(p.id),str(p.name));
+    for(const l of data.locations??[]){if(!["warehouse","shelf"].includes(l.kind))throw Error("INVALID_LOCATION");db.prepare("INSERT INTO store_locations(store_id,code,kind) VALUES(?,?,?)").run(storeId,id(l.code),l.kind);}
+}
+export function addMasterData(db,{actorId,storeId,at,kind,row}){
+ requirePermission(actorFromDb(db,actorId),"settings.manage",storeId);
+ if(!["products","suppliers","locations"].includes(kind))throw Error("INVALID_MASTER_KIND");
+ return transaction(db,()=>{
+  insertMaster(db,storeId,{[kind]:[row]});
+  const target=row.id??row.code;
+  db.prepare("INSERT INTO audit_events(id,actor_id,store_id,action,target_type,target_id,at_utc,after_json) VALUES(?,?,?,?,?,?,?,?)").run(randomUUID(),actorId,storeId,"settings.manage",kind,target,at,JSON.stringify({operation:"create"}));
+  return {status:"created",id:target};
+ });
+}
 export function provision(kind,dir,plan){
  if(!["local","central"].includes(kind))throw Error("INVALID_RUNTIME_KIND");
  dir=resolve(dir);if(existsSync(dir))throw Error("DATA_DIRECTORY_EXISTS");
@@ -43,7 +68,7 @@ export function provision(kind,dir,plan){
  if(!stores.length||new Set(stores.map(s=>s.id)).size!==stores.length)throw Error("INVALID_STORES");
  mkdirSync(dirname(dir),{recursive:true});const stage=mkdtempSync(join(dirname(dir),".sahin-setup-"));let db;
  try{
-  db=openDatabase(join(stage,kind+".sqlite"),kind);const config={...net},credentials=[];
+  db=openDatabase(join(stage,kind+".sqlite"),kind);const config={...net,backupDir:join(dir,"backups")},credentials=[];
   if(kind==="central"){
    config.storeKeyFiles={};config.productImagesDir=join(dir,"product-images");mkdirSync(join(stage,"product-images"));
    transaction(db,()=>{for(const s of stores){db.prepare("INSERT INTO central_stores(id,timezone) VALUES(?,?)").run(s.id,s.timezone);const filename="stock-"+s.id+".key";write(join(stage,filename),secret()+"\n");config.storeKeyFiles[s.id]=join(dir,filename);}});
@@ -57,18 +82,7 @@ export function provision(kind,dir,plan){
     for(const p of staff){db.prepare("INSERT INTO staff(id,role) VALUES(?,?)").run(p.id,p.role);db.prepare("INSERT INTO staff_stores VALUES(?,?)").run(p.id,s.id);const c={kind:p.id===posId?"pos":"staff",actorId:p.id,token:secret()};if(c.kind==="pos")c.sourceId=sourceId;credentials.push(c);}
     const allocation=plan.allocationMode??"shelf_only";if(!["shelf_only","shelf_and_unallocated"].includes(allocation))throw Error("INVALID_ALLOCATION");
     db.prepare("INSERT INTO pos_sources VALUES(?,?,?,1)").run(s.id,sourceId,allocation);
-    const seen=new Set();
-    for(const p of plan.products??[]){
-     const barcode=p.gtin?gtinKey(p.gtin):null,internal=p.internalCode?id(p.internalCode):null;
-     if(p.gtin&&!barcode||!barcode&&!internal||barcode&&seen.has(barcode))throw Error("INVALID_OR_DUPLICATE_GTIN");
-     if(barcode)seen.add(barcode);
-     const caseCode=p.caseGtin?gtinKey(p.caseGtin):null,units=p.unitsPerCase?num(p.unitsPerCase,1):null;
-     if(p.caseGtin&&!caseCode||!!caseCode!==(units!==null)||!["MHD","USE","NONE","UNKNOWN"].includes(p.dateKind))throw Error("INVALID_PRODUCT_PROFILE");
-     db.prepare("INSERT INTO products(id,gtin,internal_code,name_de,name_tr,price_cents) VALUES(?,?,?,?,?,?)").run(id(p.id),barcode,internal,str(p.nameDe),str(p.nameTr),num(p.priceCents));
-     db.prepare("INSERT INTO receiving_profiles VALUES(?,?,?,?,?,?)").run(p.id,p.dateKind,caseCode,units,p.netCostCents===""||p.netCostCents==null?null:num(p.netCostCents),p.vatBasisPoints===""||p.vatBasisPoints==null?null:num(p.vatBasisPoints,0,10000));
-    }
-    for(const p of plan.suppliers??[])db.prepare("INSERT INTO suppliers VALUES(?,?)").run(id(p.id),str(p.name));
-    for(const l of plan.locations??[]){if(!["warehouse","shelf"].includes(l.kind))throw Error("INVALID_LOCATION");db.prepare("INSERT INTO store_locations(store_id,code,kind) VALUES(?,?,?)").run(s.id,id(l.code),l.kind);}
+    insertMaster(db,s.id,plan);
    });
    config.credentials=credentials;config.transfer=null;
    if(plan.transferEndpoint||plan.stockKeyPath){
@@ -92,7 +106,7 @@ export async function setupWizard(kind,dir){
  try{
   console.log("SAHIN | Gerçek işletme kurulumu / Einrichtung\nYeni, boş veri klasörü oluşturulur. Mevcut veri üzerine yazılmaz.");
   const plan={host:await ask("Dinleme adresi / Listen-Adresse","127.0.0.1"),port:await ask("Port",kind==="local"?"8781":"8782")};
-  if(!["127.0.0.1","::1"].includes(plan.host)||await ask("TLS kullan? / TLS? (e/j veya h/n)","h")==="e"){
+  if(!["127.0.0.1","::1"].includes(plan.host)||/^[ej]$/i.test(await ask("TLS kullan? / TLS? (e/j veya h/n)","h"))){
    plan.tlsKey=await ask("TLS özel anahtar dosyası / Schlüsseldatei");plan.tlsCert=await ask("TLS sertifika dosyası / Zertifikat");
    if(kind==="local")plan.uiOrigin=await ask("Tam HTTPS adresi / Origin (https://host:port)");
   }

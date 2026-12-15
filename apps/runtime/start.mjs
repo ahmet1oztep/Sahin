@@ -2,6 +2,7 @@
 import { existsSync,mkdirSync,readFileSync,writeFileSync } from "node:fs";
 import { resolve,dirname } from "node:path";
 import { randomBytes } from "node:crypto";
+import { startBackupLoop } from "./backup.mjs";
 import { setupWizard } from "./setup.mjs";
 import { openDatabase } from "./database.mjs";
 import { localServer,startTransferLoop } from "./local-server.mjs";
@@ -27,6 +28,7 @@ if(process.argv.includes("--demo")&&kind==="central"&&Object.hasOwn(config.store
 const server=kind==="local"?localServer(db,config):centralServer(db,config);
 if(process.argv.includes("--check")){server.close();db.close();console.log("SAHIN_CHECK_OK");process.exit(0);}
 const stop=kind==="local"?startTransferLoop(db,config):()=>{};
+const stopBackup=startBackupLoop(db,config,kind);
 server.listen(config.port,config.host,()=>console.log("Sahin "+kind+" listening on "+config.host+":"+config.port));
-const shutdown=()=>{stop();server.close(()=>{db.close();process.exit(0);});};
+const shutdown=()=>{stop();stopBackup();server.close(()=>{db.close();process.exit(0);});};
 process.on("SIGINT",shutdown);process.on("SIGTERM",shutdown);

@@ -85,3 +85,18 @@ test("installer provisions non-demo SQLite, role tokens, catalog and isolated ce
   assert.throws(()=>provision("local",join(root,"bad"),{store:{id:"actual"},host:"0.0.0.0"}),/NETWORK_TLS_REQUIRED/);
  }finally{rmSync(root,{recursive:true,force:true});}
 });
+
+test("master data maintenance is role-gated and backed up as consistent SQLite",async()=>{
+ const {addMasterData}=await import("../apps/runtime/setup.mjs"),{dailyBackup}=await import("../apps/runtime/backup.mjs"),{mkdtempSync,rmSync}=await import("node:fs"),{tmpdir}=await import("node:os"),{join}=await import("node:path");
+ const dir=mkdtempSync(join(tmpdir(),"sahin-backup-")),db=new DatabaseSync(":memory:");loadSchema(db);
+ try{
+  db.exec("INSERT INTO stores(id,name) VALUES('s','Store'); INSERT INTO staff(id,role) VALUES('w','warehouse'),('m','manager'); INSERT INTO staff_stores VALUES('w','s'),('m','s');");
+  const r={actorId:"w",storeId:"s",kind:"suppliers",row:{id:"sup",name:"Supplier"},at:new Date().toISOString()};
+  assert.throws(()=>addMasterData(db,r),/FORBIDDEN/);
+  addMasterData(db,{...r,actorId:"m"});assert.equal(db.prepare("SELECT COUNT(*) n FROM audit_events").get().n,1);
+  assert.throws(()=>addMasterData(db,{...r,actorId:"m"}));
+  assert.equal(db.prepare("SELECT COUNT(*) n FROM suppliers").get().n,1);
+  const at=new Date("2026-12-15T12:00:00Z"),b=dailyBackup(db,dir,"local",at);assert.equal(b.created,true);assert.equal(dailyBackup(db,dir,"local",at).created,false);
+  const copy=new DatabaseSync(b.path,{readOnly:true});try{assert.equal(copy.prepare("SELECT name FROM suppliers").get().name,"Supplier");}finally{copy.close();}
+ }finally{db.close();rmSync(dir,{recursive:true,force:true});}
+});
