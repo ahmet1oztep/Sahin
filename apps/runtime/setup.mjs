@@ -4,6 +4,7 @@ import { resolve,dirname,join } from "node:path";
 import { randomBytes,randomUUID } from "node:crypto";
 import { createInterface } from "node:readline/promises";
 import { openDatabase } from "./database.mjs";
+import { adjustLocation } from "../../packages/storage/locations.mjs";
 import { transaction,actorFromDb } from "../../packages/storage/db-helpers.mjs";
 import { requirePermission } from "../../packages/domain/permissions.mjs";
 import { passwordRecord, pinRecord } from "./passwords.mjs";
@@ -71,13 +72,19 @@ function seedTrainingStock(db,storeId){
   ["chocolate","2000000000046","Schokolade","Çikolata",159,15],
   ["oil","2000000000053","Sonnenblumenöl","Ayçiçek yağı",349,10]
  ];
- const lot=db.prepare("INSERT INTO lots(id,store_id,product_id,lot_code,date_kind) VALUES(?,?,?,'TRAINING','NONE')");
+ insertMaster(db,storeId,{locations:[{code:"S1",kind:"shelf"},{code:"D1",kind:"warehouse"}],suppliers:[{id:"training-supplier",name:"Deneme tedarikçisi / Testlieferant"}]});
+ const lot=db.prepare("INSERT INTO lots(id,store_id,product_id,lot_code,date_kind,expiry_date) VALUES(?,?,?,'TRAINING',?,?)");
  const movement=db.prepare("INSERT INTO stock_events(id,lot_id,kind,delta,created_at) VALUES(?,?,'RECEIPT',?,?)");
  const at=new Date().toISOString();
  for(const [id,gtin,nameDe,nameTr,priceCents,qty] of products){
-  insertMaster(db,storeId,{products:[{id,gtin,nameDe,nameTr,priceCents,dateKind:"NONE"}]});
-  lot.run("training-"+id,storeId,id);
-  movement.run(randomUUID(),"training-"+id,qty,at);
+  const shelf=Math.ceil(qty/2), lotId="training-"+id;
+  const expiry=id==="chocolate"?new Date(Date.parse(at)+2*86400000).toISOString().slice(0,10):null;
+  const dateKind=expiry?"MHD":"NONE";
+  insertMaster(db,storeId,{products:[{id,gtin,nameDe,nameTr,priceCents,dateKind}]});
+  lot.run(lotId,storeId,id,dateKind,expiry);
+  movement.run(randomUUID(),lotId,qty,at);
+  adjustLocation(db,lotId,"S1",shelf);
+  adjustLocation(db,lotId,"D1",qty-shelf);
  }
 }
 export function provision(kind,dir,plan){

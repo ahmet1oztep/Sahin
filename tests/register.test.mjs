@@ -26,7 +26,14 @@ test("training register uses PIN, detects stock, posts cash/card, retries once a
    headers:{authorization:"Basic "+Buffer.from(name+":"+pin).toString("base64"),...(data?{origin,"content-type":"application/x-www-form-urlencoded"}:{})},
    ...(data?{body:new URLSearchParams(data)}:{})
   });
-  const cashier=(query,data)=>req("İpek Kaya (2)","025672",query,data);
+  const duplicate=await req("İpek Kaya (2)","025672");
+  assert.match(await duplicate.text(),/data-register/);
+  const cashier=(query,data)=>req("Kasa","012346",query,data);
+  const warehouse=await req("Depo","012347");
+  assert.equal(warehouse.status,200);
+  assert.match(await warehouse.text(),/data-role="warehouse"/);
+  assert.equal((await req("Depo","012347","2000000000015")).status,403);
+  assert.equal(db.prepare("SELECT qty FROM lot_locations WHERE lot_id='training-milk' AND location_code='D1'").get().qty,6);
   assert.match(await (await cashier()).text(),/data-register/);
   assert.equal(db.prepare("SELECT COUNT(*) n FROM products").get().n,5);
   const [milk]=await (await cashier("2000000000015")).json();
@@ -35,8 +42,9 @@ test("training register uses PIN, detects stock, posts cash/card, retries once a
   assert.equal((await cashier("",sale)).status,200);
   assert.equal((await cashier("",sale)).status,200);
   assert.equal(db.prepare("SELECT qty FROM lots WHERE id='training-milk'").get().qty,10);
+  assert.equal(db.prepare("SELECT qty FROM lot_locations WHERE lot_id='training-milk' AND location_code='S1'").get().qty,4);
   const row=db.prepare("SELECT actor_id,payload_json FROM pos_events").get();
-  assert.equal(row.actor_id,config.credentials.find(c=>c.loginName==="İpek Kaya (2)").actorId);
+  assert.equal(row.actor_id,config.credentials.find(c=>c.loginName==="Kasa").actorId);
   assert.equal(JSON.parse(row.payload_json).registerPayment.change,242);
   assert.equal((await cashier("",{...sale,requestId:randomUUID(),payment:"card"})).status,400);
   assert.equal((await cashier("",{...sale,requestId:randomUUID(),payment:"card",cardConfirmed:"yes"})).status,200);

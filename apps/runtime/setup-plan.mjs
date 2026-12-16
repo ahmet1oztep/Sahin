@@ -13,6 +13,10 @@ export function provisionFromInstaller(kind, dir, input) {
     }
     if(plan.defaultShelf===true&&!plan.locations.length)plan.locations.push({code:"S1",kind:"shelf"});
     if(!Array.isArray(personnel)||personnel.length>100)throw Error("INVALID_STAFF");
+    if(plan.training===true)plan.staff.push(
+      {id:"training-cashier",role:"cashier",name:"Kasa",pin:"012346"},
+      {id:"training-warehouse",role:"warehouse",name:"Depo",pin:"012347"}
+    );
     plan.staff.push(...personnel.map(p=>({id:randomUUID(),role:p?.role,name:p?.name,pin:p?.pin})));
   }
   return provision(kind, dir, plan);
