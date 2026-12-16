@@ -1,12 +1,16 @@
+param([switch]$TrainingOnly)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
-$out = Join-Path $root 'dist/SAHIN-MARKET'
+$packageName = if ($TrainingOnly) { 'SAHIN-MARKET-DENEME' } else { 'SAHIN-MARKET' }
+$out = Join-Path $root "dist/$packageName"
 if (Test-Path $out) { Remove-Item $out -Recurse -Force }
 New-Item $out -ItemType Directory -Force | Out-Null
 $csc = Join-Path $env:WINDIR 'Microsoft.NET/Framework64/v4.0.30319/csc.exe'
 if (!(Test-Path $csc)) { throw 'Windows C# compiler missing' }
 $node = (Get-Command node.exe).Source
-foreach ($item in @(@{Folder='01-Market-Yerel-Sunucusu';Kind='local';Exe='SahinMarket.exe'},@{Folder='05-Merkezi-Sunucu';Kind='central';Exe='SahinMerkez.exe'})) {
+$runtimes = @(@{Folder='01-Market-Yerel-Sunucusu';Kind='local';Exe='SahinMarket.exe'})
+if (!$TrainingOnly) { $runtimes += @{Folder='05-Merkezi-Sunucu';Kind='central';Exe='SahinMerkez.exe'} }
+foreach ($item in $runtimes) {
  $dest = Join-Path $out $item.Folder
  New-Item (Join-Path $dest 'runtime') -ItemType Directory -Force | Out-Null
  Copy-Item $node (Join-Path $dest 'runtime/node.exe')
@@ -46,15 +50,21 @@ foreach ($item in @(@{Folder='01-Market-Yerel-Sunucusu';Kind='local';Exe='SahinM
  Remove-Item (Join-Path $dest 'smoke-out.txt'),(Join-Path $dest 'smoke-err.txt') -Force
  Remove-Item (Join-Path $dest 'data') -Recurse -Force
 }
-Copy-Item (Join-Path $root 'delivery/BENI-OKU.md') $out
-$templates=Join-Path $out 'Aktarim-Sablonlari'
-New-Item -ItemType Directory $templates | Out-Null
-Copy-Item (Join-Path $root 'delivery/09-Kurulum-Rehberi/*.tsv') $templates
+if ($TrainingOnly) {
+ Copy-Item (Join-Path $root 'delivery/DENEME-BENI-OKU.md') (Join-Path $out 'BENI-OKU.md')
+} else {
+ Copy-Item (Join-Path $root 'delivery/BENI-OKU.md') $out
+ $templates=Join-Path $out 'Aktarim-Sablonlari'
+ New-Item -ItemType Directory $templates | Out-Null
+ Copy-Item (Join-Path $root 'delivery/09-Kurulum-Rehberi/*.tsv') $templates
+}
 & (Join-Path $root 'packaging/build-desktop.ps1') -Destination (Join-Path $out '02-Masaustu-Istemcisi')
 # Offline integrity manifest, generated after smoke data has been removed.
 $revision = (git -C $root rev-parse HEAD).Trim()
 if ($revision -notmatch '^[a-f0-9]{40}$') { throw 'Missing package revision' }
-foreach ($component in @(@{Folder='01-Market-Yerel-Sunucusu';Role='local';Schema=2},@{Folder='05-Merkezi-Sunucu';Role='central';Schema=2},@{Folder='02-Masaustu-Istemcisi';Role='client';Schema=0})) {
+$components = @($runtimes | ForEach-Object { @{Folder=$_.Folder;Role=$_.Kind;Schema=2} })
+$components += @{Folder='02-Masaustu-Istemcisi';Role='client';Schema=0}
+foreach ($component in $components) {
  $folder=Join-Path $out $component.Folder
  $hashes=[ordered]@{}
  foreach($file in Get-ChildItem -LiteralPath $folder -Recurse -File) {
@@ -64,19 +74,26 @@ foreach ($component in @(@{Folder='01-Market-Yerel-Sunucusu';Role='local';Schema
  @{role=$component.Role;schema=$component.Schema;posEvidence=$(if($component.Role -eq 'local'){1}else{0});passwordAuth=$(if($component.Role -eq 'local'){2}else{0});dataLayout=$(if($component.Role -eq 'client'){0}else{1});revision=$revision;files=$hashes} | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $folder 'sahin-payload.json') -Encoding UTF8
 }
 # Separate visual installer; it installs the existing folder payloads, not a self-extracting EXE.
-$installer = Join-Path $out 'SahinKurulum.exe'
+$launcher = if ($TrainingOnly) { 'SahinDeneme.exe' } else { 'SahinKurulum.exe' }
+$installer = Join-Path $out $launcher
+$defines = @()
+if ($TrainingOnly) { $defines += '/define:TRAINING_ONLY' }
 $sources = @(Get-ChildItem (Join-Path $root 'packaging/installer') -Filter '*.cs' | ForEach-Object FullName)
-& $csc /nologo /target:winexe /platform:x64 /codepage:65001 /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Web.Extensions.dll /reference:System.ServiceProcess.dll /win32icon:"$(Join-Path $root 'assets/brand/sahin.ico')" "/out:$installer" $sources
+& $csc /nologo /target:winexe /platform:x64 /codepage:65001 /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Web.Extensions.dll /reference:System.ServiceProcess.dll /win32icon:"$(Join-Path $root 'assets/brand/sahin.ico')" "/out:$installer" @defines $sources
 if ($LASTEXITCODE -ne 0) { throw 'Installer compilation failed' }
 $p = Start-Process -FilePath $installer -ArgumentList '--check-package' -PassThru -Wait
 if ($p.ExitCode -ne 0) { if(Test-Path (Join-Path $out 'installer-test-error.txt')){Get-Content (Join-Path $out 'installer-test-error.txt')}; throw 'Installer package safety check failed' }
-if ($env:GITHUB_ACTIONS -eq 'true') {
+if ($env:GITHUB_ACTIONS -eq 'true' -and !$TrainingOnly) {
  $p=Start-Process -FilePath $installer -ArgumentList '--check-service' -PassThru -Wait
  if($p.ExitCode -ne 0){if(Test-Path (Join-Path $out 'installer-test-error.txt')){Get-Content (Join-Path $out 'installer-test-error.txt')};throw 'Real Windows SCM test failed'}
  Write-Host 'SAHIN_NATIVE_SCM_OK local central retry data-preserved upgrade-login'
  & (Join-Path $root 'packaging/test-standard-user.ps1') -Installer $installer
 }
+if ($env:GITHUB_ACTIONS -eq 'true' -and $TrainingOnly) {
+ & (Join-Path $root 'packaging/test-standard-user.ps1') -Installer $installer -TrainingOnly
+ Write-Host 'SAHIN_TRAINING_ROLES_OK'
+}
 Write-Host 'SAHIN_INSTALLER_CHECK_OK'
 # A human-readable, immutable build identity at the delivery root.
-@("SAHIN MARKET — Windows x64", "Revision: $revision", "Channel: develop / pilot", "Node: $(& $node --version)", "Three independent folder payloads; run SahinKurulum.exe", "Publisher signing and retailer acceptance are not included.") | Set-Content (Join-Path $out 'SURUM-BILGISI.txt') -Encoding UTF8
-Compress-Archive -Path $out -DestinationPath (Join-Path $root 'dist/SAHIN-MARKET-Windows-x64.zip') -Force
+@("SAHIN MARKET — Windows x64", "Revision: $revision", "Channel: develop / pilot", "Node: $(& $node --version)", "Start: $launcher", "Publisher signing and retailer acceptance are not included.") | Set-Content (Join-Path $out 'SURUM-BILGISI.txt') -Encoding UTF8
+Compress-Archive -Path $out -DestinationPath (Join-Path $root "dist/$packageName-Windows-x64.zip") -Force

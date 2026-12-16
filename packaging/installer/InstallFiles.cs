@@ -128,8 +128,8 @@ internal static class InstallFiles {
             if (Directory.Exists(staging)) Directory.Delete(staging, true);
         }
     }
-    internal static void CheckPackage(string root) {
-        foreach (string role in new[] {"local", "central", "client"}) {
+    internal static void CheckPackage(string root,bool trainingOnly=false) {
+        foreach (string role in trainingOnly?new[]{"local","client"}:new[]{"local","central","client"}) {
             string folder = Path.Combine(root, Source(role));
             if (!File.Exists(Path.Combine(folder, Executable(role)))) throw new IOException("PACKAGE_INCOMPLETE");
             PayloadManifest.Read(folder,role,true);

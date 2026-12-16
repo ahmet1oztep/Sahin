@@ -1,5 +1,5 @@
 # Disposable CI only. Stage read-only payload outside the runner's personal directory.
-param([Parameter(Mandatory=$true)][string]$Installer)
+param([Parameter(Mandatory=$true)][string]$Installer,[switch]$TrainingOnly)
 $ErrorActionPreference='Stop'
 if($env:GITHUB_ACTIONS -ne 'true'){throw 'CI only'}
 $name='sahinq'+([guid]::NewGuid().ToString('N').Substring(0,10))
@@ -19,10 +19,12 @@ try {
   New-Item $package,$work -ItemType Directory | Out-Null
   & icacls.exe $work /grant:r ($sid+':(OI)(CI)M') /Q | Out-Null
   if($LASTEXITCODE -ne 0){throw 'CI log ACL failed'}
-  foreach($component in @('01-Market-Yerel-Sunucusu','05-Merkezi-Sunucu','02-Masaustu-Istemcisi')) {
+  $components=@('01-Market-Yerel-Sunucusu','02-Masaustu-Istemcisi')
+  if(!$TrainingOnly){$components+='05-Merkezi-Sunucu'}
+  foreach($component in $components) {
     Copy-Item -LiteralPath (Join-Path $source $component) -Destination $package -Recurse -Force
   }
-  $stagedInstaller=Join-Path $package 'SahinKurulum.exe'
+  $stagedInstaller=Join-Path $package (Split-Path $Installer -Leaf)
   Copy-Item -LiteralPath $Installer -Destination $stagedInstaller
   $log=Join-Path $work 'quick-test-error.txt'
   $cred=[pscredential]::new("$env:COMPUTERNAME\$name",$secure)

@@ -136,11 +136,14 @@ internal static class QuickInstall {
         try{if(!process.HasExited){File.WriteAllText(stop,"stop");if(!process.WaitForExit(25000)){process.Kill();process.WaitForExit(5000);}}}
         finally{process.Dispose();if(File.Exists(stop))File.Delete(stop);}
     }
+    internal static void PrepareTraining(string package,string root){
+        Prepare(package,root,"Deneme marketi / Schulungsfiliale","Deneme","012345",18793,training:true);
+    }
     internal static void OpenTraining(string package){
         string root=Path.Combine(Path.GetTempPath(),"SahinMarket-Training-"+Guid.NewGuid().ToString("N"));
         try {
-            Prepare(package,root,"Deneme marketi / Schulungsfiliale","Deneme", "012345",18793,training:true);
-            MessageBox.Show("Yönetici / Inhaber: Deneme — 012345\nKasa / Kasse: Kasa — 012346\nDepo / Lager: Depo — 012347\n\nRol değiştirmek için üst soldaki bağlantıyı kes düğmesini kullan.\nZum Rollenwechsel oben links die Verbindung trennen.","ŞahinMarket");
+            PrepareTraining(package,root);
+            MessageBox.Show("Giriş / Anmeldung: Deneme\nPIN: 012345","ŞahinMarket");
             Open(root,true);
         } finally {
             if(Directory.Exists(root)){InstallFiles.ValidateTree(root);Directory.Delete(root,true);}

@@ -7,6 +7,22 @@ on:
 permissions:
   contents: read
 jobs:
+  training:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test tests/register.test.mjs
+      - shell: pwsh
+        run: ./packaging/build-windows.ps1 -TrainingOnly
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SAHIN-MARKET-DENEME-Windows-x64
+          path: dist/SAHIN-MARKET-DENEME-Windows-x64.zip
+          retention-days: 14
   package:
     runs-on: windows-latest
     timeout-minutes: 12

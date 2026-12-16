@@ -4,6 +4,29 @@ using System.Net;
 using System.Text;
 using System.Diagnostics;
 internal static class QuickInstallSelfTest {
+    internal static void RunTraining(string package,string parent){
+        string root=Path.Combine(parent??Path.GetTempPath(),"sahin-training-test-"+Guid.NewGuid().ToString("N"));
+        Process server=null;
+        try{
+            QuickInstall.PrepareTraining(package,root);
+            server=QuickInstall.Start(root);
+            var roles=new[]{
+                new[]{ "Deneme:012345","personnel","Personel yönetimi" },
+                new[]{ "Kasa:012346","register","data-register lang=" },
+                new[]{ "Depo:012347","stock","data-role=\"warehouse\"" }
+            };
+            foreach(var role in roles){
+                var request=(HttpWebRequest)WebRequest.Create("http://127.0.0.1:18793/app?lang=tr&screen="+role[1]);
+                request.Proxy=null;request.Timeout=10000;
+                request.Headers["Authorization"]="Basic "+Convert.ToBase64String(Encoding.ASCII.GetBytes(role[0]));
+                using(var response=(HttpWebResponse)request.GetResponse())using(var reader=new StreamReader(response.GetResponseStream()))
+                    if(!reader.ReadToEnd().Contains(role[2]))throw new IOException("TRAINING_ROLE_TEST_FAILED: "+role[1]);
+            }
+        }finally{
+            if(server!=null)QuickInstall.Stop(root,server);
+            if(Directory.Exists(root)){InstallFiles.ValidateTree(root);Directory.Delete(root,true);}
+        }
+    }
     internal static void Run(string package,string parent=null){
         string root=Path.Combine(parent??Path.GetTempPath(),"sahin-quick-"+Guid.NewGuid().ToString("N"));
         Process server=null;
